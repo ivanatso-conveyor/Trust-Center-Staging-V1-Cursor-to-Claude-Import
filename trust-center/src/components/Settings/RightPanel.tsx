@@ -1,0 +1,1584 @@
+/**
+ * Designer right panel — Trust Center Editor workspace, staging controls, and published summary.
+ *
+ * **Product / UX spec (full annotated mockups):** open from repo root
+ * [`docs/right-panel-spec.html`](../../../../docs/right-panel-spec.html) in a browser.
+ * (Path from this file: `../../../../docs/right-panel-spec.html`.)
+ *
+ * ## Three states (from that spec)
+ *
+ * **State 1 — No draft yet**
+ * 1. Panel framing: prefer short “Staging” title + one explainer sentence (not duplicate Draft/Published; top strip owns view switching).
+ * 2. Single empty-state card, primary **Create draft**; after drafts exist, list rows with view / edit / delete instead of a dropdown.
+ * 3. (Implementation) Public View, Brand Settings, Localization, and Trust Center features / layout are hidden until the first draft exists; only the staging empty state is shown before then.
+ * 4. Secondary **Open published** as a quiet link, not competing with the primary CTA.
+ *
+ * **State 2 — Editing a draft**
+ * 1. Title reflects **what the user is doing** (e.g. editing draft); overflow (e.g. open published) in a menu.
+ * 2. Status pill + timestamp instead of long intro copy where possible.
+ * 3. Publish from the top staging toolbar; staging card has no duplicate publish/discard row.
+ * 4. Editable areas as **accordions**; spec suggests moving preview language to the **center preview toolbar** next to visitor-type (prototype may still keep locale in-panel until that ships).
+ *
+ * **State 3 — Published view**
+ * 1. Title **Published**; no duplicate segmented control vs top strip.
+ * 2. One **status card**: live pill, URL, last-published time, Share — instead of scattered key-value rows only.
+ * 3. Primary **Edit in draft** (confirm live here, edit in draft).
+ * 4. Long read-only section list tucked into a collapsed **What is published** accordion if still needed.
+ *
+ * ## Before vs after (at a glance, from spec table)
+ *
+ * | Area | Proposed direction |
+ * |------|-------------------|
+ * | View switcher | Top strip only, single source of truth |
+ * | No-draft | Empty card + Create draft; drop clutter |
+ * | Draft actions | Staging card: drafts list + link; publish in top toolbar |
+ * | Published info | Status card + Edit in draft + optional accordion |
+ * | Language | Spec: center preview toolbar; codebase may differ until wired |
+ * | Sections | Prefer spacing/headings; cards for grouped units (e.g. thumbnails) |
+ * | Labels | Title Case headings; caps mainly for status pills |
+ */
+
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faEye, faEyeSlash, faGripLines, faLink, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { getPublishedPresentation, useDesigner } from '../../context/DesignerContext';
+import type { StageablePresentation } from '../../types/staging';
+import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
+import {
+  LAYOUT_SECTION_LABELS,
+  type LayoutSectionId,
+} from '../../constants/layoutSectionOrder';
+import { formatTrustCenterName, MAX_DESIGNER_DRAFTS } from '../../constants/designerDraftAuthor';
+import {
+  LANGUAGE_MENU,
+  previewLocaleLabel,
+  PRIMARY_TRUST_CENTER_LOCALE,
+  type PreviewLocale,
+} from '../../constants/previewLocale';
+import { uiAssets } from '../../constants/uiAssets';
+import { icons } from '../../constants/icons';
+import { ChevronDown, ChevronUp, ExternalLink, ImageIcon, Info, MoreHorizontal, Trash2 } from 'lucide-react';
+import { normalizeTrustCenterImagery, type SavedTrustCenterImagery } from '../../utils/trustCenterImageryMerge';
+import CompanyProfileModal from '../TrustCenter/CompanyProfileModal';
+import QuickLinksSettingsModal from '../TrustCenter/QuickLinksSettingsModal';
+import TrustCenterImageryModal from '../TrustCenter/TrustCenterImageryModal';
+import BadgesSettingsModal from '../TrustCenter/BadgesSettingsModal';
+import TrustCenterAgentConfigurationSection from './TrustCenterAgentConfigurationSection';
+
+/**
+ * Draftable Content accordion (Imagery / Branding shortcuts + link to Published live edits).
+ * Set to `true` to show it again. Kept off temporarily (see project memory).
+ */
+const SHOW_DRAFTABLE_CONTENT_ACCORDION = false;
+
+export default function RightPanel() {
+  const {
+    state,
+    setPublicView,
+    setAccentColor,
+    setPrimaryColor,
+    setFontFamily,
+    toggleSection,
+    reorderSections,
+    setPreviewMode,
+    createDraft,
+    registerOpenDraftWorkspaceHandler,
+  } = useDesigner();
+  const [workspaceTab, setWorkspaceTab] = useState<'draft' | 'published'>('published');
+
+  useEffect(() => {
+    registerOpenDraftWorkspaceHandler(() => {
+      setWorkspaceTab('draft');
+      if (state.drafts.length === 0) {
+        createDraft();
+      } else {
+        setPreviewMode('draft');
+      }
+    });
+    return () => registerOpenDraftWorkspaceHandler(null);
+  }, [state.drafts.length, createDraft, setPreviewMode, registerOpenDraftWorkspaceHandler]);
+
+  useEffect(() => {
+    if (state.drafts.length === 0) {
+      setWorkspaceTab('published');
+    }
+  }, [state.drafts.length]);
+
+  const prevPublishedRef = useRef(state.publishedSnapshot);
+  useEffect(() => {
+    if (state.publishedSnapshot !== prevPublishedRef.current) {
+      setWorkspaceTab('published');
+      prevPublishedRef.current = state.publishedSnapshot;
+    }
+  }, [state.publishedSnapshot]);
+
+  const switchWorkspaceTab = (tab: 'draft' | 'published') => {
+    setWorkspaceTab(tab);
+    if (tab === 'published') {
+      setPreviewMode('published');
+    } else if (state.drafts.length > 0) {
+      setPreviewMode('draft');
+    }
+  };
+
+  return (
+    <div className="flex h-full min-h-0 w-[360px] shrink-0 flex-col self-stretch border-l border-primary-400 bg-white">
+      {workspaceTab === 'draft' ? (
+        <>
+          <div className="z-10 shrink-0 border-b border-primary-400 bg-white">
+            <div className="px-5 pt-4 pb-0">
+              <DesignerWorkspaceTabList value={workspaceTab} onChange={switchWorkspaceTab} />
+            </div>
+            <DraftStagingSection />
+          </div>
+          {state.drafts.length > 0 ? (
+            <div id="draft-editor-settings" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+              <PublicViewSection publicView={state.publicView} onChange={setPublicView} />
+              {SHOW_DRAFTABLE_CONTENT_ACCORDION ? (
+                <DraftableContentSection onSwitchToPublished={() => switchWorkspaceTab('published')} />
+              ) : null}
+              <BrandSettingsSection
+                accentColor={state.accentColor}
+                primaryColor={state.primaryColor}
+                fontFamily={state.fontFamily}
+                onAccentChange={setAccentColor}
+                onPrimaryChange={setPrimaryColor}
+                onFontChange={setFontFamily}
+              />
+              <TrustCenterAgentConfigurationSection />
+              <ImagerySection />
+              <LocalizationSection />
+              <CustomizeLayoutSection
+                sectionOrder={state.sectionOrder}
+                sectionVisibility={state.sectionVisibility}
+                onToggle={toggleSection}
+                reorderSections={reorderSections}
+              />
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <div className="z-10 shrink-0 border-b border-primary-400">
+            <div className="bg-white px-5 pt-4 pb-0">
+              <DesignerWorkspaceTabList value={workspaceTab} onChange={switchWorkspaceTab} />
+            </div>
+            <div className="bg-primary-100 px-5 py-3">
+              <h4 className="mb-1 text-sm font-medium text-primary-800">Live Trust Centers</h4>
+              <p className="text-xs leading-relaxed text-primary-700">
+                View all currently published Trust Centers. To make edits, go to the draft tab before publishing.
+              </p>
+            </div>
+            <div className="bg-primary-100">
+              <PublishedOverviewSection />
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+            <PublishedContentSection />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Draft / Published underline tabs for the right panel workspace switcher. */
+function DesignerWorkspaceTabList({
+  value,
+  onChange,
+}: {
+  value: 'draft' | 'published';
+  onChange: (tab: 'draft' | 'published') => void;
+}) {
+  return (
+    <div
+      className="flex w-full border-b border-primary-400"
+      role="tablist"
+      aria-label="Designer workspace"
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === 'draft'}
+        onClick={() => onChange('draft')}
+        className={`relative flex-1 pb-2 pt-1 text-center text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-800/25 ${
+          value === 'draft'
+            ? 'text-primary-800'
+            : 'text-primary-500 hover:text-primary-700'
+        }`}
+      >
+        Draft
+        {value === 'draft' ? (
+          <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-primary-800" aria-hidden />
+        ) : null}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value === 'published'}
+        onClick={() => onChange('published')}
+        className={`relative flex-1 pb-2 pt-1 text-center text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-800/25 ${
+          value === 'published'
+            ? 'text-primary-800'
+            : 'text-primary-500 hover:text-primary-700'
+        }`}
+      >
+        Published
+        {value === 'published' ? (
+          <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-primary-800" aria-hidden />
+        ) : null}
+      </button>
+    </div>
+  );
+}
+
+function DraftStagingSection() {
+  const { state, setPreviewMode, selectDraft, createDraft, renameDraft, deleteDraft } = useDesigner();
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
+  const atDraftLimit = state.drafts.length >= MAX_DESIGNER_DRAFTS;
+
+  if (state.drafts.length === 0) {
+    return (
+      <div className="space-y-3 border-b border-primary-400 bg-primary-100 px-5 py-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-primary-800">Create Draft</p>
+            <span className="group/create-draft relative shrink-0">
+              <button
+                type="button"
+                className="inline-flex items-center justify-center rounded-[3px] border border-primary-400 bg-white p-1.5 text-primary-700 shadow-[0px_1px_3px_0px_rgba(0,0,0,0.05)] transition-colors hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-800/20 active:bg-primary-200/80"
+                aria-label="Create new draft"
+                onClick={() => createDraft()}
+              >
+                <FontAwesomeIcon icon={faPlus} className="text-xs" aria-hidden />
+              </button>
+              <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-50 mt-1 hidden w-max max-w-[160px] group-hover/create-draft:block">
+                <span className="block rounded-[3px] bg-primary-900 px-2.5 py-1.5 text-xs font-medium leading-snug text-white">Create New Draft</span>
+                <span className="absolute -top-[3px] right-2 h-0 w-0 border-x-[4px] border-b-[4px] border-x-transparent border-b-primary-900" aria-hidden />
+              </span>
+            </span>
+          </div>
+          <p className="text-xs leading-relaxed text-primary-700">
+            Create a draft to branch from the published Trust Center, then publish when visitors should see your
+            updates.
+          </p>
+        {state.previewLocale !== 'en' ? (
+          <p className="text-[11px] leading-snug text-primary-600">
+            You are previewing Trust Center copy in{' '}
+            <span className="font-medium text-primary-800">{previewLocaleLabel(state.previewLocale)}</span>. Staged
+            chrome applies the same across locales here.
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3 border-b border-primary-400 bg-primary-100 px-5 py-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-primary-800">Create Draft</p>
+            <span className="group/create-draft relative shrink-0">
+              <button
+                type="button"
+                disabled={atDraftLimit}
+                title={atDraftLimit ? 'Only one draft at a time' : undefined}
+                className="inline-flex items-center justify-center rounded-[3px] border border-primary-400 bg-white p-1.5 text-primary-700 shadow-[0px_1px_3px_0px_rgba(0,0,0,0.05)] transition-colors hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-800/20 active:bg-primary-200/80 disabled:pointer-events-none disabled:opacity-50"
+                aria-label={atDraftLimit ? 'Maximum number of drafts reached' : 'Create new draft'}
+                onClick={() => createDraft()}
+              >
+                <FontAwesomeIcon icon={faPlus} className="text-xs" aria-hidden />
+              </button>
+              <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-50 mt-1 hidden w-max max-w-[160px] group-hover/create-draft:block">
+                <span className="block rounded-[3px] bg-primary-900 px-2.5 py-1.5 text-xs font-medium leading-snug text-white">
+                  {atDraftLimit ? 'Only one draft at a time' : 'Create New Draft'}
+                </span>
+                <span className="absolute -top-[3px] right-2 h-0 w-0 border-x-[4px] border-b-[4px] border-x-transparent border-b-primary-900" aria-hidden />
+              </span>
+            </span>
+          </div>
+          <p className="text-[11px] leading-snug text-primary-700">
+            Change content like layout, section visibility, brand colors, and fonts. Changes will auto-save.
+            Maximum 1 draft.
+          </p>
+
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-primary-800">Drafts</p>
+            <ul className="space-y-2" role="list">
+              {state.drafts.map((d) => {
+                const isRowActive = d.id === state.activeDraftId;
+                const label = d.name;
+                const onlyDraft = state.drafts.length === 1;
+                const isEditing = editingDraftId === d.id;
+                return (
+                  <li key={d.id}>
+                    <div
+                      className={
+                        isRowActive
+                          ? 'rounded-md border border-brand-400 bg-white shadow-[0px_1px_3px_0px_rgba(0,0,0,0.06)]'
+                          : 'rounded-md border border-primary-400 bg-white'
+                      }
+                    >
+                      <div className="flex items-center gap-2 p-2.5">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            autoFocus
+                            className="min-w-0 flex-1 rounded border border-primary-400 bg-white px-1.5 py-0.5 text-xs font-medium text-primary-800 outline-none focus:border-link-400 focus:ring-1 focus:ring-link-400"
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            onBlur={() => {
+                              if (editingName.trim()) renameDraft(d.id, editingName);
+                              setEditingDraftId(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                if (editingName.trim()) renameDraft(d.id, editingName);
+                                setEditingDraftId(null);
+                              }
+                              if (e.key === 'Escape') {
+                                setEditingDraftId(null);
+                              }
+                            }}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            className="min-w-0 flex-1 cursor-text text-left text-xs font-medium leading-snug text-primary-800 underline-offset-2 transition-colors hover:text-primary-900 hover:underline"
+                            title="Click to rename"
+                            aria-label={`Rename ${label}`}
+                            onClick={() => {
+                              selectDraft(d.id);
+                              setEditingDraftId(d.id);
+                              setEditingName(d.name);
+                            }}
+                          >
+                            {label}
+                          </button>
+                        )}
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <span className="group/preview relative">
+                            <a
+                              href={`${import.meta.env.BASE_URL}trust-center`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="block rounded p-1.5 text-primary-600 transition-colors hover:bg-primary-100 hover:text-primary-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-800/25"
+                              aria-label={`Open ${label} preview in new tab`}
+                              onClick={() => {
+                                selectDraft(d.id);
+                                setPreviewMode('draft');
+                              }}
+                            >
+                              <ExternalLink size={16} strokeWidth={2} aria-hidden />
+                            </a>
+                            <span
+                              role="tooltip"
+                              className="pointer-events-none absolute right-0 top-full z-50 mt-1 hidden w-max max-w-[180px] group-hover/preview:block"
+                            >
+                              <span className="block rounded-[3px] bg-primary-900 px-2.5 py-1.5 text-xs font-medium leading-snug text-white">
+                                Open preview in new tab
+                              </span>
+                              <span
+                                className="absolute -top-[3px] right-2 h-0 w-0 border-x-[4px] border-b-[4px] border-x-transparent border-b-primary-900"
+                                aria-hidden
+                              />
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            className="rounded p-1.5 text-primary-600 transition-colors hover:bg-primary-100 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-800/25"
+                            title="Delete draft"
+                            aria-label={`Delete ${label}`}
+                            onClick={() => {
+                              if (
+                                onlyDraft &&
+                                !window.confirm('Remove this draft and return to published-only view?')
+                              ) {
+                                return;
+                              }
+                              if (
+                                !onlyDraft &&
+                                !window.confirm('Delete this draft? Unpublished changes on this branch will be lost.')
+                              ) {
+                                return;
+                              }
+                              deleteDraft(d.id);
+                            }}
+                          >
+                            <Trash2 size={16} strokeWidth={2} aria-hidden />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+      </div>
+  );
+}
+
+/** Compact visitor-live switch for the single Published-tab Trust Center row (updates published snapshot only). */
+function PublishedVisitorLocaleSwitch({
+  live,
+  'aria-label': ariaLabel,
+  onLiveChange,
+}: {
+  live: boolean;
+  'aria-label': string;
+  onLiveChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={live}
+      aria-label={ariaLabel}
+      onClick={() => onLiveChange(!live)}
+      className={`relative inline-flex h-3.5 w-[26px] shrink-0 items-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary-800/25 ${
+        live ? 'bg-brand-400' : 'bg-primary-300'
+      }`}
+    >
+      <span
+        className={`pointer-events-none absolute top-1/2 h-[11px] w-[11px] -translate-y-1/2 rounded-full bg-white shadow-sm ${
+          live ? 'right-[1px]' : 'left-[1px]'
+        }`}
+      />
+    </button>
+  );
+}
+
+function formatLanguageList(labels: string[]): string {
+  if (labels.length === 0) return '—';
+  if (labels.length <= 2) return labels.join(', ');
+  return `${labels.length} languages`;
+}
+
+function PublishedSnapshot({
+  pub,
+  liveLocaleLabels,
+  changelogNote,
+}: {
+  pub: StageablePresentation;
+  liveLocaleLabels: string[];
+  changelogNote?: string;
+}) {
+  return (
+    <div className="space-y-2.5 px-3 py-2.5">
+      <dl className="space-y-2.5 text-xs">
+        <div className="flex items-start justify-between gap-3">
+          <dt className="shrink-0 text-primary-600">Public view</dt>
+          <dd className="text-right font-medium text-primary-800">
+            {pub.publicView === 'modern' ? 'Modern landing' : 'Simple form'}
+          </dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="shrink-0 text-primary-600">Language</dt>
+          <dd
+            className="text-right font-medium text-primary-800"
+            title={liveLocaleLabels.join(', ')}
+          >
+            {formatLanguageList(liveLocaleLabels)}
+          </dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="shrink-0 text-primary-600">Go Live</dt>
+          <dd className="text-right font-medium text-primary-800">{pub.isLive ? 'On' : 'Off'}</dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="shrink-0 text-primary-600">Accent</dt>
+          <dd className="flex items-center gap-2">
+            <span
+              className="h-5 w-5 shrink-0 rounded border border-primary-400 shadow-sm"
+              style={{ backgroundColor: pub.accentColor }}
+              title={pub.accentColor}
+            />
+            <span className="font-mono text-[10px] text-primary-700">{pub.accentColor}</span>
+          </dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="shrink-0 text-primary-600">Primary</dt>
+          <dd className="flex items-center gap-2">
+            <span
+              className="h-5 w-5 shrink-0 rounded border border-primary-400 shadow-sm"
+              style={{ backgroundColor: pub.primaryColor }}
+              title={pub.primaryColor}
+            />
+            <span className="font-mono text-[10px] text-primary-700">{pub.primaryColor}</span>
+          </dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="shrink-0 text-primary-600">Font</dt>
+          <dd className="text-right font-medium text-primary-800">{pub.fontFamily || '—'}</dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="shrink-0 text-primary-600">NDA</dt>
+          <dd className="text-right">
+            <a
+              href="#"
+              className="text-link-400 hover:underline"
+              onClick={(e) => e.preventDefault()}
+            >
+              Manage NDAs
+            </a>
+          </dd>
+        </div>
+      </dl>
+      {changelogNote ? (
+        <div className="border-t border-primary-200 pt-2">
+          <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-600">Changelog</p>
+          <p className="text-xs leading-relaxed text-primary-700">{changelogNote}</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function PublishedOverviewSection() {
+  const { state, setPreviewLocale, setPreviewMode, setPublishedTrustCenterVisitorLive, setPublishedChangelogNote } =
+    useDesigner();
+  const pub = getPublishedPresentation(state);
+  /** Locales that belong to this Trust Center (draft checkboxes + publish history), not separate published centers. */
+  const includedLocales = LANGUAGE_MENU.filter(
+    (item) => pub.localeLive[item.locale] || pub.localeEverPublished[item.locale],
+  );
+  const hasTrustCenter = includedLocales.length > 0;
+  const isVisitorLive = LANGUAGE_MENU.some((item) => pub.localeLive[item.locale]);
+  const [detailOpen, setDetailOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [changelogModalOpen, setChangelogModalOpen] = useState(false);
+  const [changelogDraft, setChangelogDraft] = useState('');
+  const defaultTcName = formatTrustCenterName();
+
+  const trustCenterTitle =
+    state.publishedTrustCenterNames[PRIMARY_TRUST_CENTER_LOCALE] ||
+    LANGUAGE_MENU.map((item) => state.publishedTrustCenterNames[item.locale]).find(Boolean) ||
+    defaultTcName;
+
+  const includedLanguageLabels = includedLocales.map((l) => l.label);
+  const previewingRow = includedLocales.some((item) => item.locale === state.previewLocale);
+
+  const focusPreviewLocale = () => {
+    const firstVisitorLive = includedLocales.find((item) => pub.localeLive[item.locale]);
+    const loc = firstVisitorLive?.locale ?? includedLocales[0]?.locale ?? PRIMARY_TRUST_CENTER_LOCALE;
+    setPreviewLocale(loc);
+    setPreviewMode('published');
+  };
+
+  return (
+    <div className="px-5 py-4">
+      {!hasTrustCenter ? (
+        <p className="rounded-lg border border-dashed border-primary-400 bg-primary-100/60 px-3 py-2.5 text-xs text-primary-700">
+          No trust centers yet. On the Draft tab, turn languages live and publish.
+        </p>
+      ) : (
+        <ul className="space-y-3" role="list">
+          <li>
+            <div
+              className={`rounded-lg border border-primary-200 bg-white transition-shadow hover:shadow-md ${
+                previewingRow ? 'ring-1 ring-brand-400/40' : ''
+              }`}
+            >
+              <div className="flex min-h-[36px] items-stretch border-b border-primary-100">
+                <div className="flex shrink-0 items-center border-r border-primary-100 px-2">
+                  <PublishedVisitorLocaleSwitch
+                    live={isVisitorLive}
+                    aria-label={`${trustCenterTitle}: ${
+                      isVisitorLive
+                        ? 'Live for visitors (all published languages). Click to turn off.'
+                        : 'Not live for visitors. Click to turn on for all published languages.'
+                    }`}
+                    onLiveChange={(next) => {
+                      setPublishedTrustCenterVisitorLive(next);
+                      if (next) {
+                        focusPreviewLocale();
+                      }
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  aria-expanded={detailOpen}
+                  aria-label={`${trustCenterTitle}. Click to ${detailOpen ? 'collapse' : 'expand'} details.`}
+                  className="flex min-w-0 flex-1 flex-col items-stretch gap-0.5 px-2.5 py-2 text-left transition-colors hover:bg-primary-50"
+                  onClick={() => {
+                    setDetailOpen(!detailOpen);
+                    if (isVisitorLive) {
+                      focusPreviewLocale();
+                    }
+                  }}
+                >
+                  <span className="min-w-0 truncate text-xs font-medium text-primary-800">{trustCenterTitle}</span>
+                  {includedLanguageLabels.length > 0 ? (
+                    <span className="truncate text-[10px] font-normal leading-tight text-primary-600">
+                      {includedLanguageLabels.join(' · ')}
+                    </span>
+                  ) : null}
+                </button>
+                <div className="relative flex shrink-0 items-center border-l border-primary-100 px-1">
+                  <button
+                    type="button"
+                    aria-label={`More actions for ${trustCenterTitle}`}
+                    className="rounded p-1 text-primary-700 transition-colors hover:bg-primary-100 hover:text-primary-900"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMenuOpen(!menuOpen);
+                    }}
+                  >
+                    <MoreHorizontal size={15} strokeWidth={2} aria-hidden />
+                  </button>
+                  {menuOpen ? (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                      <div className="absolute right-0 top-full z-50 mt-1 w-[180px] overflow-hidden rounded-md border border-primary-400 bg-white py-1 shadow-lg">
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-primary-800 hover:bg-primary-100"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setChangelogDraft(state.publishedChangelogNote);
+                            setChangelogModalOpen(true);
+                          }}
+                        >
+                          Edit changelog
+                        </button>
+                        <a
+                          href={`${import.meta.env.BASE_URL}trust-center`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-primary-800 hover:bg-primary-100"
+                          onClick={() => setMenuOpen(false)}
+                        >
+                          Open preview in new tab
+                        </a>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-primary-800 hover:bg-primary-100"
+                          onClick={() => setMenuOpen(false)}
+                        >
+                          Share link
+                        </button>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+              {detailOpen ? (
+                <PublishedSnapshot
+                  pub={pub}
+                  liveLocaleLabels={includedLanguageLabels}
+                  changelogNote={state.publishedChangelogNote}
+                />
+              ) : null}
+            </div>
+          </li>
+        </ul>
+      )}
+
+      {changelogModalOpen ? (
+        <div className="fixed inset-0 z-[200]">
+          <div className="absolute inset-0 bg-black/20" onClick={() => setChangelogModalOpen(false)} />
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-changelog-title"
+              className="pointer-events-auto w-full max-w-md rounded-lg border border-primary-400 bg-white shadow-xl"
+            >
+              <div className="border-b border-primary-400 px-6 py-4">
+                <h2 id="edit-changelog-title" className="text-base font-semibold text-primary-800">
+                  Published changelog
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-primary-700">
+                  Document the most recent changes in this published version. This note is visible on the Published tab.
+                </p>
+              </div>
+              <div className="px-6 py-4">
+                {state.publishedChangelogNote ? (
+                  <div className="mb-4 rounded border border-primary-200 bg-primary-100/60 px-3 py-2.5">
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-primary-600">Current note</p>
+                    <p className="text-xs leading-relaxed text-primary-800">{state.publishedChangelogNote}</p>
+                  </div>
+                ) : null}
+                <label htmlFor="edit-changelog-note" className="mb-1.5 block text-xs font-medium text-primary-800">
+                  {state.publishedChangelogNote ? 'Update note' : 'Add a note'}
+                </label>
+                <textarea
+                  id="edit-changelog-note"
+                  className="w-full rounded border border-primary-400 px-3 py-2 text-xs text-primary-800 placeholder-primary-500 focus:border-link-400 focus:outline-none focus:ring-1 focus:ring-link-400"
+                  rows={3}
+                  placeholder="Describe what changed and why..."
+                  value={changelogDraft}
+                  onChange={(e) => setChangelogDraft(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t border-primary-400 bg-primary-100/40 px-6 py-4">
+                <button
+                  type="button"
+                  className="rounded border border-primary-400 px-3 py-1.5 text-sm font-medium text-primary-800 hover:bg-primary-100"
+                  onClick={() => setChangelogModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="rounded bg-brand-400 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-600"
+                  onClick={() => {
+                    setPublishedChangelogNote(changelogDraft);
+                    setChangelogModalOpen(false);
+                  }}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const DRAFTABLE_CONTENT_ITEMS: { id: string; label: string; editId: string }[] = [
+  { id: 'imagery', label: 'Imagery', editId: 'banner' },
+  { id: 'branding', label: 'Branding', editId: 'branding' },
+];
+
+function DraftableContentSection({ onSwitchToPublished }: { onSwitchToPublished: () => void }) {
+  const [expanded, setExpanded] = useState(true);
+  const [editingContent, setEditingContent] = useState<string | null>(null);
+
+  return (
+    <>
+      <div className="border-b border-primary-400 bg-white">
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          className="flex h-10 w-full items-center px-5 text-left"
+        >
+          <span className="min-w-0 flex-1 text-sm font-medium leading-[1.35] text-primary-700">Draftable Content</span>
+          <span className="shrink-0 text-primary-500">
+            {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </span>
+        </button>
+        {expanded ? (
+          <div className="px-5 pb-5 pt-2">
+            <p className="mb-2 text-xs leading-relaxed text-primary-700">
+              Edit or hover over sections to make drafted changes. Edit live content at{' '}
+              <button
+                type="button"
+                className="text-link-400 hover:underline"
+                onClick={onSwitchToPublished}
+              >
+                Published&gt;Edit Live Content
+              </button>
+              .
+            </p>
+            <div>
+              {DRAFTABLE_CONTENT_ITEMS.map((item) => (
+                <div key={item.id} className="flex h-8 items-center gap-3 px-2">
+                  <span className="min-w-0 flex-1 text-xs font-medium leading-[1.35] text-primary-700">{item.label}</span>
+                  <button
+                    type="button"
+                    className="shrink-0 text-xs font-medium leading-[1.35] text-link-400 hover:underline"
+                    onClick={() => setEditingContent(item.editId)}
+                  >
+                    Edit
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {editingContent === 'banner' ? (
+        <TrustCenterImageryModal onClose={() => setEditingContent(null)} />
+      ) : editingContent ? (
+        <ContentPlaceholderModal
+          title={DRAFTABLE_CONTENT_ITEMS.find((i) => i.editId === editingContent)?.label ?? editingContent}
+          onClose={() => setEditingContent(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ContentPlaceholderModal({ title, onClose }: { title: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-[200]">
+      <div className="absolute inset-0 bg-black/20" onClick={onClose} />
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="pointer-events-auto w-full max-w-md rounded-lg border border-primary-400 bg-white p-6 shadow-xl"
+        >
+          <h2 className="text-base font-medium text-primary-800">{title}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-primary-600">
+            Editor content will go here. Replace this modal when your designs are ready.
+          </p>
+          <div className="mt-6 flex justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-md border border-primary-400 bg-white px-4 py-2 text-sm font-medium text-primary-800 hover:bg-primary-100"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const LIVE_CONTENT_ITEMS: { id: string; label: string; editId: string; visibilityId?: string }[] = [
+  { id: 'profile', label: 'Company Profile', editId: 'profile', visibilityId: 'company-profile' },
+  { id: 'quick-links', label: 'Quick Links', editId: 'quick-links' },
+  { id: 'badges', label: 'Certifications', editId: 'badges', visibilityId: 'badges' },
+  { id: 'quick-summary', label: 'Quick Summary', editId: 'quick-summary' },
+  { id: 'philosophy', label: 'Our Philosophy', editId: 'philosophy', visibilityId: 'philosophy' },
+  { id: 'featured-documents', label: 'Featured Documents', editId: 'featured-documents', visibilityId: 'featured-documents' },
+  { id: 'documents', label: 'Documents', editId: 'documents', visibilityId: 'find-answer' },
+  { id: 'knowledge-base', label: 'Knowledge Base FAQs', editId: 'knowledge-base', visibilityId: 'find-answer' },
+  { id: 'announcements', label: 'Announcements', editId: 'announcements', visibilityId: 'announcements' },
+  { id: 'subprocessors', label: 'Subprocessors', editId: 'subprocessors', visibilityId: 'subprocessors' },
+  { id: 'trusted-by', label: 'Trusted By', editId: 'trusted-by', visibilityId: 'trusted-by' },
+  { id: 'what-we-offer', label: 'What we Offer', editId: 'what-we-offer', visibilityId: 'what-we-offer' },
+  { id: 'video-resources', label: 'Video Resources', editId: 'video-resources', visibilityId: 'video-resources' },
+];
+
+function PublishedContentSection() {
+  const [expanded, setExpanded] = useState(true);
+  const [editingContent, setEditingContent] = useState<string | null>(null);
+
+  return (
+    <>
+      <div className="border-b border-primary-400 bg-white">
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          className="flex h-10 w-full items-center px-5 text-left"
+        >
+          <span className="min-w-0 flex-1 text-sm font-medium leading-[1.35] text-primary-700">Edit Live Content</span>
+          <span className="shrink-0 text-primary-500">
+            {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </span>
+        </button>
+        {expanded ? (
+          <div className="px-5 pb-5 pt-2">
+            <p className="mb-2 text-xs leading-relaxed text-primary-700">
+              Content below will publish live to users on save. Click edit below or hover over the section of the trust center.
+            </p>
+            <div>
+              {LIVE_CONTENT_ITEMS.map((item) => (
+                <div key={item.id} className="flex h-8 items-center gap-3 px-2">
+                  <span className="min-w-0 flex-1 text-xs font-medium leading-[1.35] text-primary-700">{item.label}</span>
+                  <button
+                    type="button"
+                    className="shrink-0 text-xs font-medium leading-[1.35] text-link-400 hover:underline"
+                    onClick={() => setEditingContent(item.editId)}
+                  >
+                    Edit
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {editingContent === 'profile' ? (
+        <CompanyProfileModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'quick-links' ? (
+        <QuickLinksSettingsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'badges' ? (
+        <BadgesSettingsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent ? (
+        <ContentPlaceholderModal
+          title={LIVE_CONTENT_ITEMS.find((i) => i.editId === editingContent)?.label ?? editingContent}
+          onClose={() => setEditingContent(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function PublicViewSection({
+  publicView,
+  onChange,
+}: {
+  publicView: 'modern' | 'simple';
+  onChange: (val: 'modern' | 'simple') => void;
+}) {
+  const [expanded, setExpanded] = useState(true);
+
+  return (
+    <div className="border-b border-primary-400">
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="w-full px-5 py-3 flex items-center justify-between"
+      >
+        <span className="text-sm font-medium text-primary-700">Public View</span>
+        {expanded ? (
+          <ChevronUp size={14} className="text-primary-500" />
+        ) : (
+          <ChevronDown size={14} className="text-primary-500" />
+        )}
+      </button>
+      {expanded && (
+        <div className="px-5 pb-4">
+          <p className="text-xs text-primary-600 mb-3">
+            Your trust center link will direct unauthenticated users into the selected experience.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <ViewOption
+              label="Modern Landing"
+              previewSrc={uiAssets.modernLandingThumb}
+              active={publicView === 'modern'}
+              onClick={() => onChange('modern')}
+            />
+            <ViewOption
+              label="Simple form"
+              previewSrc={uiAssets.simpleFormThumb}
+              active={publicView === 'simple'}
+              onClick={() => onChange('simple')}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ViewOption({
+  label,
+  previewSrc,
+  active,
+  onClick,
+}: {
+  label: string;
+  previewSrc: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex flex-col items-start gap-2 p-0 rounded-md transition-all ${
+        active ? '' : 'opacity-70'
+      }`}
+    >
+      <div
+        className={`w-full h-[90px] rounded-md border transition-colors overflow-hidden bg-primary-100 ${
+          active ? 'border-grey-600' : 'border-primary-400'
+        }`}
+      >
+        <img
+          src={previewSrc}
+          alt=""
+          className="w-full h-full object-cover object-top"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span className="text-xs font-medium text-primary-800">{label}</span>
+        {active && (
+          <img src={icons.checkmarkBadge} alt="" className="w-3 h-3" />
+        )}
+      </div>
+    </button>
+  );
+}
+
+function BrandSettingsSection({
+  accentColor,
+  primaryColor,
+  fontFamily,
+  onAccentChange,
+  onPrimaryChange,
+  onFontChange,
+}: {
+  accentColor: string;
+  primaryColor: string;
+  fontFamily: string;
+  onAccentChange: (val: string) => void;
+  onPrimaryChange: (val: string) => void;
+  onFontChange: (val: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(true);
+
+  return (
+    <div className="border-b border-primary-400">
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        className="flex w-full items-center justify-between px-5 py-3"
+      >
+        <span className="text-sm font-medium text-primary-700">Brand Settings</span>
+        {expanded ? (
+          <ChevronUp size={14} className="text-primary-500" />
+        ) : (
+          <ChevronDown size={14} className="text-primary-500" />
+        )}
+      </button>
+      {expanded && (
+        <div className="space-y-5 px-5 pb-4">
+          {/* Accent Color */}
+          <div>
+            <label className="text-xs font-medium text-primary-800 block mb-1">Accent Color</label>
+            <p className="text-xs text-primary-600 mb-2">
+              Trust Center: Ask AI Agent button, Documents & FAQs and announcement card top
+              accents, topic icons and chip highlights (tints use a low mix of this color).
+            </p>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <input
+                  type="color"
+                  value={accentColor}
+                  onChange={(e) => onAccentChange(e.target.value)}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+                <div
+                  className="w-5 h-5 rounded border border-primary-400"
+                  style={{ backgroundColor: accentColor }}
+                />
+              </div>
+              <input
+                type="text"
+                value={accentColor.toUpperCase()}
+                onChange={(e) => onAccentChange(e.target.value)}
+                className="px-2.5 py-1.5 border border-primary-400 rounded-md text-xs text-primary-800 w-[90px] focus:outline-none focus:border-link-400"
+              />
+            </div>
+          </div>
+
+          {/* Primary Color */}
+          <div>
+            <label className="text-xs font-medium text-primary-800 block mb-1">Primary Color</label>
+            <p className="text-xs text-primary-600 mb-2">
+              Trust Center: sticky navigation background and other primary chrome aligned with
+              the header.
+            </p>
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <input
+                  type="color"
+                  value={primaryColor}
+                  onChange={(e) => onPrimaryChange(e.target.value)}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                />
+                <div
+                  className="w-5 h-5 rounded border border-primary-400"
+                  style={{ backgroundColor: primaryColor }}
+                />
+              </div>
+              <input
+                type="text"
+                value={primaryColor.toUpperCase()}
+                onChange={(e) => onPrimaryChange(e.target.value)}
+                className="px-2.5 py-1.5 border border-primary-400 rounded-md text-xs text-primary-800 w-[90px] focus:outline-none focus:border-link-400"
+              />
+            </div>
+          </div>
+
+          <div className="border-t border-primary-400" />
+
+          {/* Fonts */}
+          <div>
+            <div className="flex items-center gap-1.5 mb-1">
+              <label className="text-xs font-medium text-primary-800">Customize Fonts</label>
+              <Info size={12} className="text-primary-500" />
+            </div>
+            <p className="text-xs text-primary-600 mb-2">
+              Use any{' '}
+              <a href="https://fonts.google.com" target="_blank" className="text-link-400 hover:underline">
+                Google Font
+              </a>{' '}
+              by typing the name below and hitting enter or choosing a font from the dropdown.
+            </p>
+            <input
+              type="text"
+              placeholder="Choose or type a font name"
+              value={fontFamily}
+              onChange={(e) => onFontChange(e.target.value)}
+              className="w-full px-3 py-2 border border-primary-400 rounded-md text-xs text-primary-800 placeholder-primary-500 focus:outline-none focus:border-link-400"
+            />
+            <div className="mt-3 bg-primary-300 rounded-md p-3">
+              <p className="text-xs font-medium text-primary-800 mb-1">
+                Want to bring your own typeface?
+              </p>
+              <p className="text-[11px] text-primary-700">
+                Using fully custom font is included in paid plans. Contact us at{' '}
+                <a href="mailto:support@conveyor.com" className="text-link-400 hover:underline">
+                  support@conveyor.com
+                </a>{' '}
+                for details.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function InlineImagerySlot({
+  label,
+  sizeHint,
+  value,
+  defaultSrc,
+  aspectClass,
+  onChange,
+}: {
+  label: string;
+  sizeHint: string;
+  value: string | null;
+  defaultSrc?: string;
+  aspectClass: string;
+  onChange: (src: string | null) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const previewSrc = value ?? defaultSrc ?? null;
+
+  const onPick = async (file: File | undefined) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      onChange(dataUrl);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  return (
+    <div>
+      <p className="mb-1 text-xs font-medium text-primary-800">{label}</p>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        onChange={(e) => {
+          onPick(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className={`relative cursor-pointer overflow-hidden rounded-md border border-dashed border-primary-500 bg-primary-100/40 transition-colors hover:bg-primary-100/80 ${aspectClass} ${
+          previewSrc ? 'p-0' : 'flex flex-col items-center justify-center gap-1 px-3 py-4 text-center'
+        }`}
+      >
+        {previewSrc ? (
+          <img src={previewSrc} alt="" className="absolute inset-0 block h-full w-full object-cover" />
+        ) : (
+          <>
+            <ImageIcon className="h-5 w-5 text-primary-500" strokeWidth={1.25} aria-hidden />
+            <span className="text-[11px] text-primary-600">{sizeHint}</span>
+          </>
+        )}
+      </button>
+      {previewSrc ? (
+        <p className="mt-1 text-[10px] text-primary-500">{sizeHint} · click to replace</p>
+      ) : null}
+      {value ? (
+        <button
+          type="button"
+          onClick={() => onChange(null)}
+          className="mt-1 text-[10px] font-medium text-link-400 hover:underline"
+        >
+          Remove
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function ImagerySection() {
+  const { state, setSavedTrustCenterImagery } = useDesigner();
+  const [expanded, setExpanded] = useState(true);
+  const imagery = normalizeTrustCenterImagery(state.savedTrustCenterImagery);
+
+  const update = (patch: Partial<SavedTrustCenterImagery>) => {
+    const next = { ...imagery, ...patch };
+    const allEmpty = !next.squareLogoSrc && !next.headerImageSrc && !next.thumbnailImageSrc;
+    setSavedTrustCenterImagery(allEmpty ? null : next);
+  };
+
+  return (
+    <div className="border-b border-primary-400">
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between px-5 py-3 text-left"
+      >
+        <span className="text-sm font-medium text-primary-700">Trust Center Imagery</span>
+        {expanded ? (
+          <ChevronUp size={14} className="text-primary-500" />
+        ) : (
+          <ChevronDown size={14} className="text-primary-500" />
+        )}
+      </button>
+      {expanded ? (
+        <div className="space-y-4 px-5 pb-4">
+          <InlineImagerySlot
+            label="Square Logo (320x320)"
+            sizeHint="320x320 px"
+            value={imagery.squareLogoSrc}
+            defaultSrc={uiAssets.mediacoreLogo}
+            aspectClass="h-[100px] w-[100px]"
+            onChange={(src) => update({ squareLogoSrc: src })}
+          />
+          <InlineImagerySlot
+            label="Header Image (1100x200)"
+            sizeHint="1100x200 px"
+            value={imagery.headerImageSrc}
+            defaultSrc={uiAssets.tcBanner}
+            aspectClass="aspect-[1100/200] w-full"
+            onChange={(src) => update({ headerImageSrc: src })}
+          />
+          <InlineImagerySlot
+            label="Thumbnail (300x150)"
+            sizeHint="300x150 px"
+            value={imagery.thumbnailImageSrc}
+            aspectClass="aspect-[2/1] w-full max-h-[80px]"
+            onChange={(src) => update({ thumbnailImageSrc: src })}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function LocalizationSection() {
+  const { state, setPreviewLocale, setPreviewMode, toggleLocaleLive } = useDesigner();
+  const [expanded, setExpanded] = useState(true);
+
+  const onPreviewLocale = (locale: PreviewLocale) => {
+    setPreviewLocale(locale);
+    if (state.drafts.length > 0) {
+      setPreviewMode('draft');
+    }
+  };
+
+  return (
+    <div className="border-b border-primary-400">
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between px-5 py-3 text-left"
+      >
+        <span className="text-sm font-medium text-primary-700">Localization</span>
+        {expanded ? (
+          <ChevronUp size={14} className="text-primary-500" />
+        ) : (
+          <ChevronDown size={14} className="text-primary-500" />
+        )}
+      </button>
+      {expanded ? (
+        <div className="space-y-3 px-5 pb-4">
+          <p className="text-[11px] leading-snug text-primary-600">
+            Select the language you&apos;d like to preview your trust center in. Check the languages you want to
+            publish live for users.
+          </p>
+          <div>
+            <div className="mb-2 flex items-center border-b border-primary-300 pb-2">
+              <p className="min-w-0 flex-1 text-[10px] font-semibold uppercase tracking-wide text-primary-600">
+                View language
+              </p>
+              <span className="group/live relative flex shrink-0 items-center gap-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-primary-600">Enable</span>
+                <span className="cursor-help text-primary-500 transition-colors hover:text-primary-700">
+                  <Info size={12} aria-hidden />
+                </span>
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute right-0 top-full z-50 mt-1.5 hidden w-[220px] group-hover/live:block"
+                >
+                  <span className="block rounded-[3px] bg-primary-900 px-2.5 py-1.5 text-xs font-medium leading-snug text-white">
+                    Selecting a language will add a version of your trust center that can be automatically served to
+                    visitors with this default language. Optionally, it can be accessed by any visitor via the language
+                    switcher.
+                  </span>
+                  <span
+                    className="absolute -top-[3px] right-4 h-0 w-0 border-x-[4px] border-b-[4px] border-x-transparent border-b-primary-900"
+                    aria-hidden
+                  />
+                </span>
+              </span>
+            </div>
+            <ul className="divide-y divide-primary-300">
+              {LANGUAGE_MENU.map((item) => (
+                <li key={item.locale} className="flex items-center gap-2 py-2.5">
+                  <input
+                    type="radio"
+                    name="designer-localization-preview"
+                    id={`loc-preview-${item.locale}`}
+                    className="h-3.5 w-3.5 shrink-0 border-primary-400 text-link-400 focus:ring-link-400"
+                    checked={state.previewLocale === item.locale}
+                    onChange={() => onPreviewLocale(item.locale)}
+                  />
+                  <label
+                    htmlFor={`loc-preview-${item.locale}`}
+                    className="min-w-0 flex-1 cursor-pointer text-xs font-medium text-primary-800"
+                  >
+                    {item.label}
+                  </label>
+                  <input
+                    type="checkbox"
+                    id={`loc-live-${item.locale}`}
+                    className="h-3.5 w-3.5 shrink-0 rounded border-primary-400 text-brand-400 focus:ring-brand-400"
+                    checked={state.localeLive[item.locale]}
+                    onChange={() => toggleLocaleLive(item.locale)}
+                    aria-label={`Show in trust center: ${item.label}`}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function DropSlotPreview({
+  insertBeforeIndex,
+  draggingIndex,
+  onCommit,
+  onClear,
+}: {
+  insertBeforeIndex: number;
+  draggingIndex: number;
+  onCommit: (from: number, insertBefore: number) => void;
+  onClear: () => void;
+}) {
+  /** Same flex + padding as a layout row so dashed slot height matches a real row (no extra margin / thick border). */
+  return (
+    <div
+      aria-hidden
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        onCommit(draggingIndex, insertBeforeIndex);
+        onClear();
+      }}
+      className="flex shrink-0 items-center gap-2 rounded-md border border-dashed border-primary-500 bg-primary-100/60 px-2 py-2"
+    >
+      <span className="invisible shrink-0 p-0.5">
+        <FontAwesomeIcon icon={faEye} className="right-panel-layout-row-icon" />
+      </span>
+      <div className="invisible flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="truncate text-xs font-medium text-primary-700">.</span>
+        <span className="shrink-0 p-0.5">
+          <FontAwesomeIcon icon={faLink} className="right-panel-layout-row-icon" />
+        </span>
+      </div>
+      <span className="invisible shrink-0 p-0.5">
+        <FontAwesomeIcon icon={faGripLines} className="right-panel-layout-row-icon" />
+      </span>
+    </div>
+  );
+}
+
+function CustomizeLayoutSection({
+  sectionOrder,
+  sectionVisibility,
+  onToggle,
+  reorderSections,
+}: {
+  sectionOrder: string[];
+  sectionVisibility: Record<string, boolean>;
+  onToggle: (id: string) => void;
+  reorderSections: (dragIndex: number, dropIndex: number) => void;
+}) {
+  const copy = useTrustCenterCopy();
+  const [expanded, setExpanded] = useState(true);
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  /** Insert before this index in the current list (0 … length). */
+  const [dropIndicatorIndex, setDropIndicatorIndex] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const clearDrag = () => {
+    setDraggingIndex(null);
+    setDropIndicatorIndex(null);
+  };
+
+  const updateDropIndicator = (e: React.DragEvent, rowIndex: number) => {
+    if (draggingIndex === null) return;
+    const el = e.currentTarget as HTMLElement;
+    const rect = el.getBoundingClientRect();
+    const mid = rect.top + rect.height / 2;
+    let insertBefore = e.clientY < mid ? rowIndex : rowIndex + 1;
+    insertBefore = Math.max(0, Math.min(insertBefore, sectionOrder.length));
+    if (insertBefore === draggingIndex || insertBefore === draggingIndex + 1) {
+      setDropIndicatorIndex(null);
+    } else {
+      setDropIndicatorIndex(insertBefore);
+    }
+  };
+
+  const commitReorder = (from: number, insertBefore: number) => {
+    const bounded = Math.max(0, Math.min(insertBefore, sectionOrder.length));
+    if (bounded === from || bounded === from + 1) return;
+    reorderSections(from, bounded);
+  };
+
+  return (
+    <div className="border-b border-primary-400">
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between gap-2 px-5 py-3 text-left"
+      >
+        <span className="text-sm font-medium text-primary-700">Section Layout</span>
+        {expanded ? (
+          <ChevronUp size={14} className="shrink-0 text-primary-500" />
+        ) : (
+          <ChevronDown size={14} className="shrink-0 text-primary-500" />
+        )}
+      </button>
+      {expanded && (
+        <div className="px-5 pb-4">
+          <div
+            ref={listRef}
+            role="list"
+            className="space-y-0"
+            onDragLeave={(e) => {
+              if (draggingIndex === null || !listRef.current) return;
+              const related = e.relatedTarget as Node | null;
+              if (!related || !listRef.current.contains(related)) {
+                setDropIndicatorIndex(null);
+              }
+            }}
+          >
+            {sectionOrder.map((id, index) => {
+              const label =
+                id === 'find-answer'
+                  ? copy.documentsFaqsTitle
+                  : (LAYOUT_SECTION_LABELS[id as LayoutSectionId] ?? id);
+              const visible = sectionVisibility[id] ?? true;
+              const isDragging = draggingIndex === index;
+              return (
+                <Fragment key={id}>
+                  {dropIndicatorIndex === index && draggingIndex !== null ? (
+                    <DropSlotPreview
+                      insertBeforeIndex={index}
+                      draggingIndex={draggingIndex}
+                      onCommit={commitReorder}
+                      onClear={clearDrag}
+                    />
+                  ) : null}
+                  <div
+                    role="listitem"
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', String(index));
+                      setDraggingIndex(index);
+                      setDropIndicatorIndex(null);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      updateDropIndicator(e, index);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggingIndex === null) {
+                        clearDrag();
+                        return;
+                      }
+                      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      const mid = rect.top + rect.height / 2;
+                      let insertBefore = e.clientY < mid ? index : index + 1;
+                      insertBefore = Math.max(0, Math.min(insertBefore, sectionOrder.length));
+                      commitReorder(draggingIndex, insertBefore);
+                      clearDrag();
+                    }}
+                    onDragEnd={clearDrag}
+                    className={`flex items-center gap-2 rounded-md py-2 px-2 select-none transition-shadow ${
+                      isDragging
+                        ? 'relative z-10 cursor-grabbing bg-white shadow-[0_8px_24px_rgba(0,27,40,0.12)] ring-1 ring-primary-400'
+                        : 'cursor-grab hover:bg-primary-100'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      draggable={false}
+                      onClick={() => onToggle(id)}
+                      className="shrink-0 p-0.5 text-primary-700 hover:opacity-80"
+                      aria-label={visible ? `Hide ${label}` : `Show ${label}`}
+                    >
+                      <FontAwesomeIcon
+                        icon={visible ? faEye : faEyeSlash}
+                        className={`right-panel-layout-row-icon ${visible ? 'text-primary-700' : 'text-primary-500 opacity-40'}`}
+                      />
+                    </button>
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <span className="truncate text-xs font-medium text-primary-700">{label}</span>
+                      <button
+                        type="button"
+                        draggable={false}
+                        className="shrink-0 p-0.5 text-primary-500 hover:text-primary-700"
+                        aria-label={`Link to ${label}`}
+                      >
+                        <FontAwesomeIcon icon={faLink} className="right-panel-layout-row-icon" />
+                      </button>
+                    </div>
+                    <span
+                      className="shrink-0 p-0.5 text-primary-500 pointer-events-none"
+                      aria-hidden
+                    >
+                      <FontAwesomeIcon icon={faGripLines} className="right-panel-layout-row-icon" />
+                    </span>
+                  </div>
+                </Fragment>
+              );
+            })}
+            {dropIndicatorIndex === sectionOrder.length && draggingIndex !== null ? (
+              <DropSlotPreview
+                insertBeforeIndex={sectionOrder.length}
+                draggingIndex={draggingIndex}
+                onCommit={commitReorder}
+                onClear={clearDrag}
+              />
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="mt-4 inline-flex items-center rounded-md border border-primary-400 bg-white px-3 py-2 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-100/80"
+          >
+            Customize Headers
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
