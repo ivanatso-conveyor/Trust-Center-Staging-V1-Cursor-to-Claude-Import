@@ -6,11 +6,11 @@ import TrustCenterEditableRegion from './TrustCenterEditableRegion';
 import NewVideoResourceModal from './NewVideoResourceModal';
 import UpdateVideoResourceModal from './UpdateVideoResourceModal';
 
-type VideoResource = {
+export type VideoResource = {
   title: string;
 };
 
-const videoResources: VideoResource[] = [
+export const videoResources: VideoResource[] = [
   { title: 'Security Overview' },
   { title: 'Platform Architecture' },
 ];

@@ -58,7 +58,7 @@ import {
 } from '../../constants/previewLocale';
 import { uiAssets } from '../../constants/uiAssets';
 import { icons } from '../../constants/icons';
-import { ChevronDown, ChevronUp, ExternalLink, ImageIcon, Info, MoreHorizontal, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, ImageIcon, Info, MoreHorizontal, MoreVertical, Pencil, Plus, Trash2 } from 'lucide-react';
 import { normalizeTrustCenterImagery, type SavedTrustCenterImagery } from '../../utils/trustCenterImageryMerge';
 import CompanyProfileModal from '../TrustCenter/CompanyProfileModal';
 import QuickLinksSettingsModal from '../TrustCenter/QuickLinksSettingsModal';
@@ -70,16 +70,15 @@ import TrustedBySettingsModal from '../TrustCenter/TrustedBySettingsModal';
 import PhilosophySettingsModal from '../TrustCenter/PhilosophySettingsModal';
 import ComingSoonSettingsModal from '../TrustCenter/ComingSoonSettingsModal';
 import AddSubprocessorModal from '../TrustCenter/AddSubprocessorModal';
-import UpdateSubprocessorModal from '../TrustCenter/UpdateSubprocessorModal';
+import ManageSubprocessorsModal from '../TrustCenter/ManageSubprocessorsModal';
+import ManageAnnouncementsModal from '../TrustCenter/ManageAnnouncementsModal';
+import ManageVideoResourcesModal from '../TrustCenter/ManageVideoResourcesModal';
 import AddProductModal from '../TrustCenter/AddProductModal';
 import ManageProductsModal from '../TrustCenter/ManageProductsModal';
 import NewVideoResourceModal from '../TrustCenter/NewVideoResourceModal';
-import UpdateVideoResourceModal from '../TrustCenter/UpdateVideoResourceModal';
 import DocumentsSearchModal from '../TrustCenter/DocumentsSearchModal';
 import NewAnnouncementModal from '../TrustCenter/NewAnnouncementModal';
-import UpdateAnnouncementModal from '../TrustCenter/UpdateAnnouncementModal';
 import { ReviewingProductFilterProvider } from '../../contexts/ReviewingProductFilterContext';
-import { announcements } from '../../constants/data';
 import TrustCenterAgentConfigurationSection from './TrustCenterAgentConfigurationSection';
 
 /**
@@ -856,7 +855,18 @@ function ContentPlaceholderModal({ title, onClose }: { title: string; onClose: (
   );
 }
 
-const LIVE_CONTENT_ITEMS: { id: string; label: string; editId: string; visibilityId?: string }[] = [
+type LiveContentItem = {
+  id: string;
+  label: string;
+  editId: string;
+  visibilityId?: string;
+  /** When set, consecutive items sharing this key collapse into one expandable group row. */
+  groupKey?: string;
+  /** Heading shown on the group row (only the first item in the group needs to set it). */
+  groupLabel?: string;
+};
+
+const LIVE_CONTENT_ITEMS: LiveContentItem[] = [
   { id: 'profile', label: 'Company Profile', editId: 'profile', visibilityId: 'company-profile' },
   { id: 'quick-links', label: 'Quick Links', editId: 'quick-links' },
   { id: 'badges', label: 'Certifications', editId: 'badges', visibilityId: 'badges' },
@@ -866,30 +876,61 @@ const LIVE_CONTENT_ITEMS: { id: string; label: string; editId: string; visibilit
   { id: 'featured-documents', label: 'Featured Documents', editId: 'featured-documents', visibilityId: 'featured-documents' },
   { id: 'documents', label: 'Documents', editId: 'documents', visibilityId: 'find-answer' },
   { id: 'knowledge-base', label: 'Knowledge Base FAQs', editId: 'knowledge-base', visibilityId: 'find-answer' },
-  { id: 'announcements-add', label: 'Add Announcement', editId: 'announcements-add', visibilityId: 'announcements' },
-  { id: 'announcements-update', label: 'Edit Announcement', editId: 'announcements-update', visibilityId: 'announcements' },
-  { id: 'subprocessors-add', label: 'Add Subprocessor', editId: 'subprocessors-add', visibilityId: 'subprocessors' },
-  { id: 'subprocessors-update', label: 'Update Subprocessors', editId: 'subprocessors-update', visibilityId: 'subprocessors' },
+  { id: 'announcements-add', label: 'Add Announcement', editId: 'announcements-add', visibilityId: 'announcements', groupKey: 'announcements', groupLabel: 'Announcements' },
+  { id: 'announcements-update', label: 'Edit Announcement', editId: 'announcements-update', visibilityId: 'announcements', groupKey: 'announcements' },
+  { id: 'subprocessors-add', label: 'Add Subprocessor', editId: 'subprocessors-add', visibilityId: 'subprocessors', groupKey: 'subprocessors', groupLabel: 'Subprocessors' },
+  { id: 'subprocessors-update', label: 'Update Subprocessors', editId: 'subprocessors-update', visibilityId: 'subprocessors', groupKey: 'subprocessors' },
   { id: 'trusted-by', label: 'Trusted By', editId: 'trusted-by', visibilityId: 'trusted-by' },
-  { id: 'what-we-offer', label: 'What we Offer', editId: 'what-we-offer', visibilityId: 'what-we-offer' },
-  { id: 'what-we-offer-add', label: 'Add New Product Offering', editId: 'what-we-offer-add', visibilityId: 'what-we-offer' },
-  { id: 'what-we-offer-update', label: 'Update Products', editId: 'what-we-offer-update', visibilityId: 'what-we-offer' },
-  { id: 'video-resources-add', label: 'Add New Video Resource', editId: 'video-resources-add', visibilityId: 'video-resources' },
-  { id: 'video-resources-update', label: 'Update Video Resource', editId: 'video-resources-update', visibilityId: 'video-resources' },
+  { id: 'what-we-offer-add', label: 'Add New Product Offering', editId: 'what-we-offer-add', visibilityId: 'what-we-offer', groupKey: 'what-we-offer', groupLabel: 'What we Offer' },
+  { id: 'what-we-offer-update', label: 'Update Products', editId: 'what-we-offer-update', visibilityId: 'what-we-offer', groupKey: 'what-we-offer' },
+  { id: 'video-resources-add', label: 'Add New Video Resource', editId: 'video-resources-add', visibilityId: 'video-resources', groupKey: 'video-resources', groupLabel: 'Video Resources' },
+  { id: 'video-resources-update', label: 'Update Video Resource', editId: 'video-resources-update', visibilityId: 'video-resources', groupKey: 'video-resources' },
 ];
+
+type LiveContentRow =
+  | { kind: 'single'; item: LiveContentItem }
+  | {
+      kind: 'dual';
+      groupKey: string;
+      groupLabel: string;
+      addItem: LiveContentItem;
+      primaryItem: LiveContentItem;
+    };
 
 function PublishedContentSection() {
   const { state } = useDesigner();
   const sectionOrder = state.sectionOrder;
   const [expanded, setExpanded] = useState(true);
   const [editingContent, setEditingContent] = useState<string | null>(null);
+  // Exploration: Video Resources renders as a kebab menu with two items. This
+  // holds which row's popover is open (keyed by groupKey); `null` means closed.
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
-  const orderedItems = useMemo(() => {
+  useEffect(() => {
+    if (!openMenuKey) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpenMenuKey(null);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuKey(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [openMenuKey]);
+
+  const rows = useMemo<LiveContentRow[]>(() => {
     const layoutIds = new Set<string>(LAYOUT_SECTION_IDS);
     const fixed = LIVE_CONTENT_ITEMS.filter(
       (item) => !item.visibilityId || !layoutIds.has(item.visibilityId),
     );
-    const byLayoutId = new Map<string, typeof LIVE_CONTENT_ITEMS>();
+    const byLayoutId = new Map<string, LiveContentItem[]>();
     LIVE_CONTENT_ITEMS.forEach((item) => {
       if (item.visibilityId && layoutIds.has(item.visibilityId)) {
         const list = byLayoutId.get(item.visibilityId) ?? [];
@@ -897,12 +938,36 @@ function PublishedContentSection() {
         byLayoutId.set(item.visibilityId, list);
       }
     });
-    const reordered: typeof LIVE_CONTENT_ITEMS = [];
+    const reordered: LiveContentItem[] = [];
     sectionOrder.forEach((id) => {
       const group = byLayoutId.get(id);
       if (group) reordered.push(...group);
     });
-    return [...fixed, ...reordered];
+    const flat = [...fixed, ...reordered];
+
+    // Collapse consecutive items that share a `groupKey` into one dual-action row.
+    const out: LiveContentRow[] = [];
+    let i = 0;
+    while (i < flat.length) {
+      const item = flat[i];
+      if (!item.groupKey) {
+        out.push({ kind: 'single', item });
+        i += 1;
+        continue;
+      }
+      const groupKey = item.groupKey;
+      const groupLabel = item.groupLabel ?? groupKey;
+      const groupItems: LiveContentItem[] = [];
+      while (i < flat.length && flat[i].groupKey === groupKey) {
+        groupItems.push(flat[i]);
+        i += 1;
+      }
+      // Each group has exactly one "add" and one "primary" (edit/update).
+      const addItem = groupItems.find((g) => g.id.includes('-add')) ?? groupItems[0];
+      const primaryItem = groupItems.find((g) => g !== addItem) ?? groupItems[0];
+      out.push({ kind: 'dual', groupKey, groupLabel, addItem, primaryItem });
+    }
+    return out;
   }, [sectionOrder]);
 
   return (
@@ -924,18 +989,80 @@ function PublishedContentSection() {
               Content below will publish live to users on save. Click edit below or hover over the section of the trust center.
             </p>
             <div>
-              {orderedItems.map((item) => (
-                <div key={item.id} className="flex h-8 items-center gap-3 px-2">
-                  <span className="min-w-0 flex-1 text-xs font-medium leading-[1.35] text-primary-700">{item.label}</span>
-                  <button
-                    type="button"
-                    className="shrink-0 text-xs font-medium leading-[1.35] text-link-400 hover:underline"
-                    onClick={() => setEditingContent(item.editId)}
-                  >
-                    Edit
-                  </button>
-                </div>
-              ))}
+              {rows.map((row) => {
+                if (row.kind === 'single') {
+                  const editTip = `Edit ${row.item.label}`;
+                  return (
+                    <div key={row.item.id} className="flex h-8 items-center gap-3 px-2">
+                      <span className="min-w-0 flex-1 text-xs font-medium leading-[1.35] text-primary-700">{row.item.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingContent(row.item.editId)}
+                        aria-label={editTip}
+                        title={editTip}
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-primary-600 hover:bg-primary-100 hover:text-primary-800"
+                      >
+                        <Pencil size={12} strokeWidth={2} aria-hidden />
+                      </button>
+                    </div>
+                  );
+                }
+
+                // Dual-action rows render as a kebab menu with two items (Add X / Edit Group).
+                const open = openMenuKey === row.groupKey;
+                const menuTip = `${row.groupLabel} actions`;
+                const editLabel = `Edit ${row.groupLabel}`;
+                return (
+                  <div key={row.groupKey} className="relative flex h-8 items-center gap-3 px-2">
+                    <span className="min-w-0 flex-1 text-xs font-medium leading-[1.35] text-primary-700">
+                      {row.groupLabel}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOpenMenuKey(open ? null : row.groupKey)}
+                      aria-label={menuTip}
+                      aria-haspopup="menu"
+                      aria-expanded={open}
+                      title={menuTip}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-primary-600 hover:bg-primary-100 hover:text-primary-800"
+                    >
+                      <MoreVertical size={14} strokeWidth={2} aria-hidden />
+                    </button>
+                    {open ? (
+                      <div
+                        ref={menuRef}
+                        role="menu"
+                        className="absolute right-2 top-8 z-20 w-52 rounded-md border border-primary-300 bg-white py-1 shadow-lg"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs font-medium text-primary-700 hover:bg-primary-100"
+                          onClick={() => {
+                            setOpenMenuKey(null);
+                            setEditingContent(row.addItem.editId);
+                          }}
+                        >
+                          <Plus size={12} strokeWidth={2} aria-hidden className="text-primary-600" />
+                          {row.addItem.label}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs font-medium text-primary-700 hover:bg-primary-100"
+                          onClick={() => {
+                            setOpenMenuKey(null);
+                            setEditingContent(row.primaryItem.editId);
+                          }}
+                        >
+                          <Pencil size={12} strokeWidth={2} aria-hidden className="text-primary-600" />
+                          {editLabel}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           </div>
         ) : null}
@@ -960,7 +1087,7 @@ function PublishedContentSection() {
       ) : editingContent === 'subprocessors-add' ? (
         <AddSubprocessorModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'subprocessors-update' ? (
-        <UpdateSubprocessorModal onClose={() => setEditingContent(null)} />
+        <ManageSubprocessorsModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'what-we-offer-add' ? (
         <AddProductModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'what-we-offer-update' ? (
@@ -968,7 +1095,7 @@ function PublishedContentSection() {
       ) : editingContent === 'video-resources-add' ? (
         <NewVideoResourceModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'video-resources-update' ? (
-        <UpdateVideoResourceModal onClose={() => setEditingContent(null)} />
+        <ManageVideoResourcesModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'documents' ? (
         <ReviewingProductFilterProvider>
           <DocumentsSearchModal
@@ -983,21 +1110,10 @@ function PublishedContentSection() {
             onClose={() => setEditingContent(null)}
           />
         </ReviewingProductFilterProvider>
-      ) : editingContent === 'what-we-offer' ? (
-        <ManageProductsModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'announcements-add' ? (
         <NewAnnouncementModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'announcements-update' ? (
-        <UpdateAnnouncementModal
-          initial={{
-            title: announcements[0]?.title ?? '',
-            body: announcements[0]?.excerpt ?? '',
-            publishDate: '',
-            alreadyPublished: true,
-            notify: 'notify',
-          }}
-          onClose={() => setEditingContent(null)}
-        />
+        <ManageAnnouncementsModal onClose={() => setEditingContent(null)} />
       ) : editingContent ? (
         <ContentPlaceholderModal
           title={LIVE_CONTENT_ITEMS.find((i) => i.editId === editingContent)?.label ?? editingContent}
