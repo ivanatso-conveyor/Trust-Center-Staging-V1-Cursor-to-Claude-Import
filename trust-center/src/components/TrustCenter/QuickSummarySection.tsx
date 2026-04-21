@@ -56,7 +56,9 @@ export default function QuickSummarySection() {
         sectionId="quick-summary"
         enabled={enabled}
         previewMode={previewMode}
-        editableInDraft
+        editableInDraft={false}
+        draftLockedHint="Switch to publish to edit."
+        publishedOverlay="pencil-only"
         onEditClick={onSectionEdit}
       >
         <h2

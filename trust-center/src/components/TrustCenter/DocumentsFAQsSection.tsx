@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { productFilters, bigCards, documentsFaqTiles } from '../../constants/data';
 import { certifications } from '../../constants/certifications';
 import { useReviewingProductFilter } from '../../contexts/ReviewingProductFilterContext';
 import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
 import MaterialIcon from '../MaterialIcon';
 import ProductFilterChips from './ProductFilterChips';
+import DocumentsSearchModal from './DocumentsSearchModal';
 
 const CARD_SHADOW =
   '0px 1px 2px 0px rgba(67,90,111,0.22), 0px 0px 1px 0px rgba(67,90,111,0.45)';
@@ -33,6 +35,7 @@ function DocumentComplianceBadges() {
 export default function DocumentsFAQsSection() {
   const { activeReviewingFilter, setActiveReviewingFilter } = useReviewingProductFilter();
   const copy = useTrustCenterCopy();
+  const [searchOpen, setSearchOpen] = useState<string | null>(null);
 
   return (
     <div id="section-find-answer" className="mx-10 py-8 flex flex-col gap-4 scroll-mt-20">
@@ -62,6 +65,7 @@ export default function DocumentsFAQsSection() {
                   key={card.title}
                   id={isDocs ? 'section-documents' : 'section-knowledge-base-faqs'}
                   type="button"
+                  onClick={() => setSearchOpen(isDocs ? 'documents' : 'Overview')}
                   className={`flex flex-col bg-white border border-primary-400 rounded-lg overflow-hidden text-left group hover:border-primary-500 transition-colors ${isDocs ? 'scroll-mt-20' : ''}`}
                   style={{ boxShadow: CARD_SHADOW }}
                 >
@@ -112,6 +116,7 @@ export default function DocumentsFAQsSection() {
                   <button
                     key={`tile-${row * 3 + col}`}
                     type="button"
+                    onClick={() => setSearchOpen(doc.name)}
                     className="flex items-center gap-4 p-3 bg-white border border-primary-400 rounded-lg hover:border-primary-500 transition-colors text-left min-h-[64px]"
                   >
                     <div
@@ -149,6 +154,12 @@ export default function DocumentsFAQsSection() {
           </div>
         </div>
       </div>
+      {searchOpen ? (
+        <DocumentsSearchModal
+          initialPanelKey={searchOpen}
+          onClose={() => setSearchOpen(null)}
+        />
+      ) : null}
     </div>
   );
 }

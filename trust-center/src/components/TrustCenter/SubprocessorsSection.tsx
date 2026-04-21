@@ -5,6 +5,8 @@ import { faPencil } from '@fortawesome/free-solid-svg-icons';
 import { ChevronDown, ChevronUp, LayoutGrid, List, MapPin, Plus } from 'lucide-react';
 import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
 import LogoDevMark from '../LogoDevMark';
+import AddSubprocessorModal from './AddSubprocessorModal';
+import UpdateSubprocessorModal from './UpdateSubprocessorModal';
 
 const ROW_GRID =
   'grid grid-cols-[minmax(0,1.35fr)_minmax(0,1.2fr)_minmax(0,1fr)_44px]';
@@ -12,6 +14,8 @@ const ROW_GRID =
 export default function SubprocessorsSection() {
   const [showAll, setShowAll] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [addOpen, setAddOpen] = useState(false);
+  const [editingDomain, setEditingDomain] = useState<string | null>(null);
   const displayed = showAll ? subprocessors : subprocessors.slice(0, 4);
   const copy = useTrustCenterCopy();
 
@@ -34,6 +38,7 @@ export default function SubprocessorsSection() {
         </div>
         <button
           type="button"
+          onClick={() => setAddOpen(true)}
           className="shrink-0 rounded p-1.5 text-primary-700 transition-colors hover:bg-primary-200"
           aria-label="Add subprocessor"
         >
@@ -67,7 +72,7 @@ export default function SubprocessorsSection() {
         {displayed.map((sp) => (
           <div
             key={sp.domain}
-            className={`${ROW_GRID} border-b border-primary-400 transition-colors hover:bg-primary-100/50`}
+            className={`${ROW_GRID} border-b border-primary-400 transition-colors hover:bg-[rgba(71,104,125,0.15)]`}
           >
             <div className="flex items-center gap-2 border-r border-primary-400 px-3 py-3">
               <LogoDevMark
@@ -90,6 +95,7 @@ export default function SubprocessorsSection() {
             <div className="flex items-center justify-center px-2 py-3">
               <button
                 type="button"
+                onClick={() => setEditingDomain(sp.domain)}
                 className="rounded p-1 text-primary-600 transition-colors hover:bg-primary-200 hover:text-primary-800"
                 aria-label={`Edit ${sp.name}`}
               >
@@ -149,6 +155,14 @@ export default function SubprocessorsSection() {
           </div>
         </div>
       </div>
+
+      {addOpen ? <AddSubprocessorModal onClose={() => setAddOpen(false)} /> : null}
+      {editingDomain ? (
+        <UpdateSubprocessorModal
+          initialDomain={editingDomain}
+          onClose={() => setEditingDomain(null)}
+        />
+      ) : null}
     </div>
   );
 }

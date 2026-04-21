@@ -1,45 +1,72 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faGripLines, faLock } from '@fortawesome/free-solid-svg-icons';
+import { useMemo } from 'react';
 import { productFilters, featuredDocuments, type FeaturedDocumentItem } from '../../constants/data';
 import { ArrowRight } from 'lucide-react';
 import { useReviewingProductFilter } from '../../contexts/ReviewingProductFilterContext';
 import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
+import { useTrustCenterSectionEdit } from '../../contexts/TrustCenterSectionEditContext';
+import { useDesigner } from '../../context/DesignerContext';
 import { featuredDocBadgeSrc } from '../../constants/featuredDocBadges';
 import ProductFilterChips from './ProductFilterChips';
+import TrustCenterEditableRegion from './TrustCenterEditableRegion';
 
 export default function FeaturedDocumentsSection() {
   const { activeReviewingFilter, setActiveReviewingFilter } = useReviewingProductFilter();
   const copy = useTrustCenterCopy();
+  const { enabled, previewMode, onSectionEdit } = useTrustCenterSectionEdit();
+  const { state } = useDesigner();
+  const { leftCol, rightCol } = useMemo(() => {
+    const all = [...featuredDocuments.left, ...featuredDocuments.right];
+    if (state.featuredDocumentsLayout === 'row-major') {
+      return {
+        leftCol: all.filter((_, i) => i % 2 === 0),
+        rightCol: all.filter((_, i) => i % 2 === 1),
+      };
+    }
+    const half = Math.ceil(all.length / 2);
+    return { leftCol: all.slice(0, half), rightCol: all.slice(half) };
+  }, [state.featuredDocumentsLayout]);
 
   return (
     <div id="section-featured-documents" className="mx-10 py-8 scroll-mt-20">
-      <h2
-        className="mb-5 text-base text-secondary"
-        style={{ fontFamily: "'Neue Montreal', sans-serif", fontWeight: 500 }}
+      <TrustCenterEditableRegion
+        sectionId="featured-documents"
+        enabled={enabled}
+        previewMode={previewMode}
+        editableInDraft={false}
+        draftLockedHint="Switch to publish to edit."
+        publishedOverlay="pencil-only"
+        onEditClick={onSectionEdit}
       >
-        {copy.featuredTitle}
-      </h2>
+        <h2
+          className="mb-5 text-base text-secondary"
+          style={{ fontFamily: "'Neue Montreal', sans-serif", fontWeight: 500 }}
+        >
+          {copy.featuredTitle}
+        </h2>
 
-      <ProductFilterChips
-        label={copy.reviewingLabel}
-        filters={productFilters}
-        activeFilter={activeReviewingFilter}
-        onFilterChange={setActiveReviewingFilter}
-        className="mb-5"
-      />
+        <ProductFilterChips
+          label={copy.reviewingLabel}
+          filters={productFilters}
+          activeFilter={activeReviewingFilter}
+          onFilterChange={setActiveReviewingFilter}
+          className="mb-5"
+        />
 
-      <div className="grid grid-cols-2 gap-x-10 gap-y-0 lg:gap-x-16">
-        <div className="flex flex-col gap-3">
-          {featuredDocuments.left.map((doc, i) => (
-            <DocumentCard key={`l-${doc.name}-${i}`} doc={doc} />
-          ))}
+        <div className="grid grid-cols-2 gap-x-10 gap-y-0 lg:gap-x-16">
+          <div className="flex flex-col gap-3">
+            {leftCol.map((doc, i) => (
+              <DocumentCard key={`l-${doc.name}-${i}`} doc={doc} />
+            ))}
+          </div>
+          <div className="flex flex-col gap-3">
+            {rightCol.map((doc, i) => (
+              <DocumentCard key={`r-${doc.name}-${i}`} doc={doc} />
+            ))}
+          </div>
         </div>
-        <div className="flex flex-col gap-3">
-          {featuredDocuments.right.map((doc, i) => (
-            <DocumentCard key={`r-${doc.name}-${i}`} doc={doc} />
-          ))}
-        </div>
-      </div>
+      </TrustCenterEditableRegion>
 
       <button
         type="button"

@@ -50,6 +50,8 @@ interface DesignerState {
   previewLocale: PreviewLocale;
   savedQuickLinks: SavedQuickLinks | null;
   savedCompanyProfile: SavedCompanyProfile | null;
+  /** Featured Documents column layout — global across drafts since the section edits live in Published. */
+  featuredDocumentsLayout: 'column-fill' | 'row-major';
   savedTrustCenterImagery: SavedTrustCenterImagery | null;
   savedAiAgentConfig: SavedAiAgentConfig;
   /** What visitors see at `/trust-center` and in designer when preview is Published. */
@@ -84,6 +86,7 @@ interface DesignerContextType {
   setPublishedTrustCenterVisitorLive: (live: boolean) => void;
   setSavedQuickLinks: (val: SavedQuickLinks | null) => void;
   setSavedCompanyProfile: (val: SavedCompanyProfile | null) => void;
+  setFeaturedDocumentsLayout: (val: 'column-fill' | 'row-major') => void;
   setSavedTrustCenterImagery: (val: SavedTrustCenterImagery | null) => void;
   setSavedAiAgentConfig: (patch: Partial<SavedAiAgentConfig>) => void;
   setPreviewMode: (mode: 'draft' | 'published') => void;
@@ -236,6 +239,7 @@ export function DesignerProvider({ children }: { children: ReactNode }) {
     previewLocale: 'en',
     savedQuickLinks: null,
     savedCompanyProfile: null,
+    featuredDocumentsLayout: 'column-fill',
     publishedSnapshot,
     publishedTrustCenterNames: { en: formatTrustCenterName(), fr: 'Future Another TC' },
     publishedChangelogNote: '',
@@ -280,6 +284,8 @@ export function DesignerProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, savedQuickLinks: val }));
   const setSavedCompanyProfile = (val: SavedCompanyProfile | null) =>
     setState((s) => ({ ...s, savedCompanyProfile: val }));
+  const setFeaturedDocumentsLayout = (val: 'column-fill' | 'row-major') =>
+    setState((s) => ({ ...s, featuredDocumentsLayout: val }));
   const setSavedTrustCenterImagery = (val: SavedTrustCenterImagery | null) =>
     setState((s) => patchActiveDraft(s, { savedTrustCenterImagery: val }));
 
@@ -454,6 +460,7 @@ export function DesignerProvider({ children }: { children: ReactNode }) {
         setPublishedChangelogNote,
         setSavedQuickLinks,
         setSavedCompanyProfile,
+        setFeaturedDocumentsLayout,
         setSavedTrustCenterImagery,
         setSavedAiAgentConfig,
         setPreviewMode,

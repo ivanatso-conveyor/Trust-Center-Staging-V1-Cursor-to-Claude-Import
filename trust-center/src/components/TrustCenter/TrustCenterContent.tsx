@@ -22,11 +22,16 @@ import CompanyProfileModal from './CompanyProfileModal';
 import QuickLinksSettingsModal from './QuickLinksSettingsModal';
 import TrustCenterImageryModal from './TrustCenterImageryModal';
 import BadgesSettingsModal from './BadgesSettingsModal';
+import QuickSummarySettingsModal from './QuickSummarySettingsModal';
+import FeaturedDocumentsSettingsModal from './FeaturedDocumentsSettingsModal';
+import TrustedBySettingsModal from './TrustedBySettingsModal';
+import PhilosophySettingsModal from './PhilosophySettingsModal';
+import ComingSoonSettingsModal from './ComingSoonSettingsModal';
 import type { EditableTrustSectionId } from '../../contexts/TrustCenterSectionEditContext';
 import { TrustCenterSectionEditProvider } from '../../contexts/TrustCenterSectionEditContext';
 
 /** Live-edited sections in Published preview: pencil-only hover, no draft tab jump. */
-const PUBLISHED_LIVE_EDIT_SECTION_IDS: readonly EditableTrustSectionId[] = ['profile', 'quick-links', 'badges'];
+const PUBLISHED_LIVE_EDIT_SECTION_IDS: readonly EditableTrustSectionId[] = ['profile', 'quick-links', 'badges', 'quick-summary', 'featured-documents', 'trusted-by', 'philosophy', 'coming-soon'];
 
 interface TrustCenterContentProps {
   standalone?: boolean;
@@ -164,6 +169,16 @@ export default function TrustCenterContent({ standalone = false }: TrustCenterCo
               <TrustCenterImageryModal onClose={() => setEditSection(null)} />
             ) : editSection === 'badges' ? (
               <BadgesSettingsModal onClose={() => setEditSection(null)} />
+            ) : editSection === 'quick-summary' ? (
+              <QuickSummarySettingsModal onClose={() => setEditSection(null)} />
+            ) : editSection === 'featured-documents' ? (
+              <FeaturedDocumentsSettingsModal onClose={() => setEditSection(null)} />
+            ) : editSection === 'trusted-by' ? (
+              <TrustedBySettingsModal onClose={() => setEditSection(null)} />
+            ) : editSection === 'philosophy' ? (
+              <PhilosophySettingsModal onClose={() => setEditSection(null)} />
+            ) : editSection === 'coming-soon' ? (
+              <ComingSoonSettingsModal onClose={() => setEditSection(null)} />
             ) : (
               <EditSectionPlaceholderModal section={editSection} onClose={() => setEditSection(null)} />
             )}

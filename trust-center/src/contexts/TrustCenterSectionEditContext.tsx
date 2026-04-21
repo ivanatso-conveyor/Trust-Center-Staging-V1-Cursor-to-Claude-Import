@@ -6,7 +6,13 @@ export type EditableTrustSectionId =
   | 'badges'
   | 'nav-brand'
   | 'quick-links'
-  | 'quick-summary';
+  | 'quick-summary'
+  | 'featured-documents'
+  | 'trusted-by'
+  | 'philosophy'
+  | 'coming-soon'
+  | 'what-we-offer-product'
+  | 'video-resource';
 
 export type TrustCenterSectionEditValue = {
   enabled: boolean;

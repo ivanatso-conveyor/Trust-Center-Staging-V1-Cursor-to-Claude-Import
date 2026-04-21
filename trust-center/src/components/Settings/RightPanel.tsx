@@ -38,13 +38,14 @@
  * | Labels | Title Case headings; caps mainly for status pills |
  */
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faEye, faEyeSlash, faGripLines, faLink, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { getPublishedPresentation, useDesigner } from '../../context/DesignerContext';
 import type { StageablePresentation } from '../../types/staging';
 import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
 import {
+  LAYOUT_SECTION_IDS,
   LAYOUT_SECTION_LABELS,
   type LayoutSectionId,
 } from '../../constants/layoutSectionOrder';
@@ -63,6 +64,22 @@ import CompanyProfileModal from '../TrustCenter/CompanyProfileModal';
 import QuickLinksSettingsModal from '../TrustCenter/QuickLinksSettingsModal';
 import TrustCenterImageryModal from '../TrustCenter/TrustCenterImageryModal';
 import BadgesSettingsModal from '../TrustCenter/BadgesSettingsModal';
+import QuickSummarySettingsModal from '../TrustCenter/QuickSummarySettingsModal';
+import FeaturedDocumentsSettingsModal from '../TrustCenter/FeaturedDocumentsSettingsModal';
+import TrustedBySettingsModal from '../TrustCenter/TrustedBySettingsModal';
+import PhilosophySettingsModal from '../TrustCenter/PhilosophySettingsModal';
+import ComingSoonSettingsModal from '../TrustCenter/ComingSoonSettingsModal';
+import AddSubprocessorModal from '../TrustCenter/AddSubprocessorModal';
+import UpdateSubprocessorModal from '../TrustCenter/UpdateSubprocessorModal';
+import AddProductModal from '../TrustCenter/AddProductModal';
+import ManageProductsModal from '../TrustCenter/ManageProductsModal';
+import NewVideoResourceModal from '../TrustCenter/NewVideoResourceModal';
+import UpdateVideoResourceModal from '../TrustCenter/UpdateVideoResourceModal';
+import DocumentsSearchModal from '../TrustCenter/DocumentsSearchModal';
+import NewAnnouncementModal from '../TrustCenter/NewAnnouncementModal';
+import UpdateAnnouncementModal from '../TrustCenter/UpdateAnnouncementModal';
+import { ReviewingProductFilterProvider } from '../../contexts/ReviewingProductFilterContext';
+import { announcements } from '../../constants/data';
 import TrustCenterAgentConfigurationSection from './TrustCenterAgentConfigurationSection';
 
 /**
@@ -843,21 +860,50 @@ const LIVE_CONTENT_ITEMS: { id: string; label: string; editId: string; visibilit
   { id: 'profile', label: 'Company Profile', editId: 'profile', visibilityId: 'company-profile' },
   { id: 'quick-links', label: 'Quick Links', editId: 'quick-links' },
   { id: 'badges', label: 'Certifications', editId: 'badges', visibilityId: 'badges' },
-  { id: 'quick-summary', label: 'Quick Summary', editId: 'quick-summary' },
+  { id: 'quick-summary', label: 'Quick Summary', editId: 'quick-summary', visibilityId: 'quick-summary' },
   { id: 'philosophy', label: 'Our Philosophy', editId: 'philosophy', visibilityId: 'philosophy' },
+  { id: 'coming-soon', label: 'Coming Soon', editId: 'coming-soon', visibilityId: 'philosophy' },
   { id: 'featured-documents', label: 'Featured Documents', editId: 'featured-documents', visibilityId: 'featured-documents' },
   { id: 'documents', label: 'Documents', editId: 'documents', visibilityId: 'find-answer' },
   { id: 'knowledge-base', label: 'Knowledge Base FAQs', editId: 'knowledge-base', visibilityId: 'find-answer' },
-  { id: 'announcements', label: 'Announcements', editId: 'announcements', visibilityId: 'announcements' },
-  { id: 'subprocessors', label: 'Subprocessors', editId: 'subprocessors', visibilityId: 'subprocessors' },
+  { id: 'announcements-add', label: 'Add Announcement', editId: 'announcements-add', visibilityId: 'announcements' },
+  { id: 'announcements-update', label: 'Edit Announcement', editId: 'announcements-update', visibilityId: 'announcements' },
+  { id: 'subprocessors-add', label: 'Add Subprocessor', editId: 'subprocessors-add', visibilityId: 'subprocessors' },
+  { id: 'subprocessors-update', label: 'Update Subprocessors', editId: 'subprocessors-update', visibilityId: 'subprocessors' },
   { id: 'trusted-by', label: 'Trusted By', editId: 'trusted-by', visibilityId: 'trusted-by' },
   { id: 'what-we-offer', label: 'What we Offer', editId: 'what-we-offer', visibilityId: 'what-we-offer' },
-  { id: 'video-resources', label: 'Video Resources', editId: 'video-resources', visibilityId: 'video-resources' },
+  { id: 'what-we-offer-add', label: 'Add New Product Offering', editId: 'what-we-offer-add', visibilityId: 'what-we-offer' },
+  { id: 'what-we-offer-update', label: 'Update Products', editId: 'what-we-offer-update', visibilityId: 'what-we-offer' },
+  { id: 'video-resources-add', label: 'Add New Video Resource', editId: 'video-resources-add', visibilityId: 'video-resources' },
+  { id: 'video-resources-update', label: 'Update Video Resource', editId: 'video-resources-update', visibilityId: 'video-resources' },
 ];
 
 function PublishedContentSection() {
+  const { state } = useDesigner();
+  const sectionOrder = state.sectionOrder;
   const [expanded, setExpanded] = useState(true);
   const [editingContent, setEditingContent] = useState<string | null>(null);
+
+  const orderedItems = useMemo(() => {
+    const layoutIds = new Set<string>(LAYOUT_SECTION_IDS);
+    const fixed = LIVE_CONTENT_ITEMS.filter(
+      (item) => !item.visibilityId || !layoutIds.has(item.visibilityId),
+    );
+    const byLayoutId = new Map<string, typeof LIVE_CONTENT_ITEMS>();
+    LIVE_CONTENT_ITEMS.forEach((item) => {
+      if (item.visibilityId && layoutIds.has(item.visibilityId)) {
+        const list = byLayoutId.get(item.visibilityId) ?? [];
+        list.push(item);
+        byLayoutId.set(item.visibilityId, list);
+      }
+    });
+    const reordered: typeof LIVE_CONTENT_ITEMS = [];
+    sectionOrder.forEach((id) => {
+      const group = byLayoutId.get(id);
+      if (group) reordered.push(...group);
+    });
+    return [...fixed, ...reordered];
+  }, [sectionOrder]);
 
   return (
     <>
@@ -878,7 +924,7 @@ function PublishedContentSection() {
               Content below will publish live to users on save. Click edit below or hover over the section of the trust center.
             </p>
             <div>
-              {LIVE_CONTENT_ITEMS.map((item) => (
+              {orderedItems.map((item) => (
                 <div key={item.id} className="flex h-8 items-center gap-3 px-2">
                   <span className="min-w-0 flex-1 text-xs font-medium leading-[1.35] text-primary-700">{item.label}</span>
                   <button
@@ -901,6 +947,57 @@ function PublishedContentSection() {
         <QuickLinksSettingsModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'badges' ? (
         <BadgesSettingsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'quick-summary' ? (
+        <QuickSummarySettingsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'featured-documents' ? (
+        <FeaturedDocumentsSettingsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'trusted-by' ? (
+        <TrustedBySettingsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'philosophy' ? (
+        <PhilosophySettingsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'coming-soon' ? (
+        <ComingSoonSettingsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'subprocessors-add' ? (
+        <AddSubprocessorModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'subprocessors-update' ? (
+        <UpdateSubprocessorModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'what-we-offer-add' ? (
+        <AddProductModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'what-we-offer-update' ? (
+        <ManageProductsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'video-resources-add' ? (
+        <NewVideoResourceModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'video-resources-update' ? (
+        <UpdateVideoResourceModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'documents' ? (
+        <ReviewingProductFilterProvider>
+          <DocumentsSearchModal
+            initialPanelKey="documents"
+            onClose={() => setEditingContent(null)}
+          />
+        </ReviewingProductFilterProvider>
+      ) : editingContent === 'knowledge-base' ? (
+        <ReviewingProductFilterProvider>
+          <DocumentsSearchModal
+            initialPanelKey="Overview"
+            onClose={() => setEditingContent(null)}
+          />
+        </ReviewingProductFilterProvider>
+      ) : editingContent === 'what-we-offer' ? (
+        <ManageProductsModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'announcements-add' ? (
+        <NewAnnouncementModal onClose={() => setEditingContent(null)} />
+      ) : editingContent === 'announcements-update' ? (
+        <UpdateAnnouncementModal
+          initial={{
+            title: announcements[0]?.title ?? '',
+            body: announcements[0]?.excerpt ?? '',
+            publishDate: '',
+            alreadyPublished: true,
+            notify: 'notify',
+          }}
+          onClose={() => setEditingContent(null)}
+        />
       ) : editingContent ? (
         <ContentPlaceholderModal
           title={LIVE_CONTENT_ITEMS.find((i) => i.editId === editingContent)?.label ?? editingContent}
