@@ -116,6 +116,91 @@
   }
 }
 
+/**
+ * Right panel → preview focus overlay.
+ * Temporarily activated (via `is-editing-target`) while a right-panel row is
+ * scrolling the preview to the target section. Uses the same translucent
+ * primary tint as the hover overlay in `TrustCenterEditableRegion` so the
+ * section visually matches the established "about to edit" state before the
+ * edit modal opens on top.
+ *
+ * The fade-in is intentionally ~320ms ease-out so the overlay grows in *during*
+ * the smooth scroll rather than flashing on at the pre-scroll position — the
+ * two motions overlap instead of stacking.
+ */
+@keyframes editing-target-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes editing-target-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.is-editing-target {
+  position: relative;
+}
+
+.is-editing-target::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: rgba(71, 104, 125, 0.15);
+  border-radius: inherit;
+  z-index: 10;
+  pointer-events: none;
+  animation: editing-target-in 320ms ease-out both;
+}
+
+/**
+ * Leaving state — swap the fade-in for a fade-out so the highlight dissolves
+ * instead of snapping off. When the modal is opening in parallel, this fade-out
+ * runs under the modal backdrop fade-in and the two motions cancel cleanly.
+ */
+.is-editing-target.is-editing-target--leaving::after {
+  animation: editing-target-out 200ms ease-in both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-editing-target::after,
+  .is-editing-target.is-editing-target--leaving::after {
+    animation: none;
+  }
+}
+
+/**
+ * Trust Center modal enter animations.
+ * - Backdrop fades in (applied via `tc-modal-backdrop-enter` on TrustCenterModalBackdrop).
+ * - Any `[role="dialog"][aria-modal="true"]` inside Trust Center fades + scales in
+ *   so the modal resolves smoothly after the scroll instead of popping.
+ * Both are ~180ms to stay in sync with the highlight fade-in window.
+ */
+@keyframes tc-modal-backdrop-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tc-modal-dialog-enter {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.tc-modal-backdrop-enter {
+  animation: tc-modal-backdrop-enter 180ms ease-out both;
+}
+
+[role="dialog"][aria-modal="true"] {
+  animation: tc-modal-dialog-enter 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-modal-backdrop-enter,
+  [role="dialog"][aria-modal="true"] {
+    animation: none;
+  }
+}
+
 /** Font Awesome row icons in Customize Layout — size follows --layout-customize-row-icon-size */
 .right-panel-layout-row-icon {
   display: block;

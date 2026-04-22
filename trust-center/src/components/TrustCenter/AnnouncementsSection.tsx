@@ -2,13 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Link as LinkIcon, Megaphone, MoreVertical, Pencil } from 'lucide-react';
 import { announcements, type AnnouncementItem } from '../../constants/data';
 import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
+import { useTrustCenterSectionEdit } from '../../contexts/TrustCenterSectionEditContext';
 import NewAnnouncementModal from './NewAnnouncementModal';
 import UpdateAnnouncementModal from './UpdateAnnouncementModal';
+import TrustCenterEditableRegion from './TrustCenterEditableRegion';
 
 const ANNOUNCEMENT_PAGE = 2;
 
 export default function AnnouncementsSection() {
   const copy = useTrustCenterCopy();
+  const { enabled, previewMode } = useTrustCenterSectionEdit();
   const maxOffset = Math.max(0, announcements.length - ANNOUNCEMENT_PAGE);
   const [offset, setOffset] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
@@ -27,6 +30,13 @@ export default function AnnouncementsSection() {
 
   return (
     <div id="section-announcements" className="mx-10 py-8 scroll-mt-20">
+      <TrustCenterEditableRegion
+        sectionId="announcements"
+        enabled={enabled}
+        previewMode={previewMode}
+        publishedOverlay="none"
+        onEditClick={() => {}}
+      >
       <div className="flex items-center justify-between gap-4 mb-6">
         <h2
           className="text-base text-primary-700"
@@ -81,6 +91,7 @@ export default function AnnouncementsSection() {
         ))}
       </div>
 
+      </TrustCenterEditableRegion>
       {addOpen ? <NewAnnouncementModal onClose={() => setAddOpen(false)} /> : null}
       {editing ? (
         <UpdateAnnouncementModal

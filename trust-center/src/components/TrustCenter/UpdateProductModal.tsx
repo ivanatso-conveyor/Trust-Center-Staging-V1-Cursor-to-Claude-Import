@@ -1,7 +1,8 @@
 /**
  * UpdateProductModal
  * Edit a single product under "What We Offer".
- * Rendered as the "step 2" view inside ManageProductsModal, and wired from there.
+ * Opened directly from a product card on the Trust Center page — each card
+ * passes its own `productIndex` so the modal loads that product's fields.
  * Figma: Trust Center Vision HQ > Trust Center Designer > Update Product
  */
 import { useEffect, useMemo, useState } from 'react';

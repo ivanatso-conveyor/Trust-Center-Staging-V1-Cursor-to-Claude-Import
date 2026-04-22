@@ -11,8 +11,13 @@ export type EditableTrustSectionId =
   | 'trusted-by'
   | 'philosophy'
   | 'coming-soon'
+  | 'what-we-offer'
   | 'what-we-offer-product'
-  | 'video-resource';
+  | 'video-resources'
+  | 'video-resource'
+  | 'find-answer'
+  | 'subprocessors'
+  | 'announcements';
 
 export type TrustCenterSectionEditValue = {
   enabled: boolean;

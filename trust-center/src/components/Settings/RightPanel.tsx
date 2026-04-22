@@ -74,7 +74,6 @@ import ManageSubprocessorsModal from '../TrustCenter/ManageSubprocessorsModal';
 import ManageAnnouncementsModal from '../TrustCenter/ManageAnnouncementsModal';
 import ManageVideoResourcesModal from '../TrustCenter/ManageVideoResourcesModal';
 import AddProductModal from '../TrustCenter/AddProductModal';
-import ManageProductsModal from '../TrustCenter/ManageProductsModal';
 import NewVideoResourceModal from '../TrustCenter/NewVideoResourceModal';
 import DocumentsSearchModal from '../TrustCenter/DocumentsSearchModal';
 import NewAnnouncementModal from '../TrustCenter/NewAnnouncementModal';
@@ -866,6 +865,111 @@ type LiveContentItem = {
   groupLabel?: string;
 };
 
+/**
+ * Map editId → CSS selector for the section to scroll into view when a user
+ * clicks a row's pencil / kebab action in the "Edit Live Content" list.
+ * Always the section root so sticky-nav `scroll-mt-20` applies cleanly.
+ */
+const SCROLL_TARGETS: Record<string, string> = {
+  profile: '#section-company-identity',
+  'quick-links': '#section-company-identity',
+  badges: '#section-badges',
+  'quick-summary': '#section-quick-summary',
+  philosophy: '#section-philosophy',
+  'coming-soon': '#section-philosophy',
+  'featured-documents': '#section-featured-documents',
+  documents: '#section-find-answer',
+  'knowledge-base': '#section-find-answer',
+  'announcements-add': '#section-announcements',
+  'announcements-update': '#section-announcements',
+  'subprocessors-add': '#section-subprocessors',
+  'subprocessors-update': '#section-subprocessors',
+  'trusted-by': '#section-trusted-by',
+  'what-we-offer-add': '#section-what-we-offer',
+  'what-we-offer-update': '#section-what-we-offer',
+  'video-resources-add': '#section-video-resources',
+  'video-resources-update': '#section-video-resources',
+};
+
+/**
+ * When the section-level scroll target is too broad (e.g. clicking "Quick Links"
+ * should glow just the Quick Links card inside `section-company-identity`, not
+ * the whole row), override the highlight selector here. TrustCenterEditableRegion
+ * exposes `data-editable-region` for this purpose.
+ */
+const HIGHLIGHT_OVERRIDES: Record<string, string> = {
+  profile: '[data-editable-region="profile"]',
+  'quick-links': '[data-editable-region="quick-links"]',
+  philosophy: '[data-editable-region="philosophy"]',
+  'coming-soon': '[data-editable-region="coming-soon"]',
+};
+
+/** After smooth-scroll settles, dwell this long before opening the modal — tuned to feel snappy without losing the highlight beat. */
+const HIGHLIGHT_DWELL_MS = 80;
+/** Hard cap on "wait for scroll to finish" — if we never detect a quiet period we proceed anyway. */
+const SCROLL_WAIT_MAX_MS = 1400;
+/** Debounce window used to decide scrolling has stopped (no scroll event for this long → settled). */
+const SCROLL_SETTLE_MS = 80;
+/** How soon to give up waiting when no scroll events fire at all (target already in view). */
+const SCROLL_NO_EVENT_MS = 120;
+/** Fade-out duration for the highlight (matches .is-editing-target--leaving keyframe). */
+const HIGHLIGHT_FADE_OUT_MS = 200;
+/** When NOT opening a modal (kebab "Edit on Page"), keep the highlight visible this long so the user registers the section. */
+const HIGHLIGHT_KEEP_MS = 500;
+
+/**
+ * Walk up the DOM to find the nearest scrollable ancestor of `el`. Falls back
+ * to `window` when nothing vertical scrolls between `el` and the document root.
+ */
+function findScrollContainer(el: Element): Element | Window {
+  let parent: HTMLElement | null = el.parentElement;
+  while (parent) {
+    const style = window.getComputedStyle(parent);
+    if (
+      (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+      parent.scrollHeight > parent.clientHeight
+    ) {
+      return parent;
+    }
+    parent = parent.parentElement;
+  }
+  return window;
+}
+
+/**
+ * Resolve once the smooth scroll triggered on `el`'s scroll container has settled,
+ * using a debounced `scroll` listener. If no scroll event fires within
+ * SCROLL_NO_EVENT_MS, assume the target was already in view and resolve. Always
+ * bounded by SCROLL_WAIT_MAX_MS so the modal never stalls.
+ */
+function waitForScrollEnd(el: Element): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const scroller = findScrollContainer(el) as (Element & EventTarget) | (Window & EventTarget);
+    let settled = false;
+    let settleTimer: number | null = null;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      window.clearTimeout(hardCap);
+      scroller.removeEventListener('scroll', onScroll as EventListener);
+      resolve();
+    };
+    const onScroll = () => {
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(finish, SCROLL_SETTLE_MS);
+    };
+
+    scroller.addEventListener('scroll', onScroll as EventListener, { passive: true });
+    // If no scroll events fire shortly after scrollIntoView, the element was
+    // already in view — no need to wait longer.
+    settleTimer = window.setTimeout(finish, SCROLL_NO_EVENT_MS);
+    // Safety cap so long / janky scrolls can't block the modal forever.
+    const hardCap = window.setTimeout(finish, SCROLL_WAIT_MAX_MS);
+  });
+}
+
 const LIVE_CONTENT_ITEMS: LiveContentItem[] = [
   { id: 'profile', label: 'Company Profile', editId: 'profile', visibilityId: 'company-profile' },
   { id: 'quick-links', label: 'Quick Links', editId: 'quick-links' },
@@ -900,12 +1004,72 @@ type LiveContentRow =
 function PublishedContentSection() {
   const { state } = useDesigner();
   const sectionOrder = state.sectionOrder;
+  const sectionVisibility = state.sectionVisibility;
   const [expanded, setExpanded] = useState(true);
   const [editingContent, setEditingContent] = useState<string | null>(null);
   // Exploration: Video Resources renders as a kebab menu with two items. This
   // holds which row's popover is open (keyed by groupKey); `null` means closed.
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  /**
+   * Scroll the center preview to the target section and tint the exact
+   * region being edited (same color as the hover overlay). Wait for the
+   * smooth scroll to actually finish, then dwell briefly so the user can
+   * register the highlighted section.
+   *
+   * - `openModal: true` (default) — after the dwell, open the edit modal
+   *   on top. Used by every pencil row and by the kebab "Add X" item.
+   * - `openModal: false` — skip the modal; just bring the user to the
+   *   highlighted section so they can edit inline on the page. Used by the
+   *   kebab "Edit X" item (Announcements / Subprocessors / What we Offer /
+   *   Video Resources), where the manage list is the page itself.
+   *
+   * When no target is wired (or the element isn't in the DOM, e.g. a
+   * hidden section), fall back to opening the modal immediately — there's
+   * nothing to scroll to.
+   */
+  const focusAndEdit = async (
+    editId: string,
+    options: { openModal?: boolean } = {},
+  ) => {
+    const { openModal = true } = options;
+    const scrollSel = SCROLL_TARGETS[editId];
+    const highlightSel = HIGHLIGHT_OVERRIDES[editId] ?? scrollSel;
+    const scrollEl = scrollSel ? document.querySelector(scrollSel) : null;
+    const highlightEl = highlightSel ? document.querySelector(highlightSel) : null;
+
+    if (!scrollEl || !highlightEl) {
+      if (openModal) setEditingContent(editId);
+      return;
+    }
+
+    highlightEl.classList.add('is-editing-target');
+    scrollEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await waitForScrollEnd(scrollEl);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, HIGHLIGHT_DWELL_MS));
+
+    const cleanupHighlight = () => {
+      highlightEl.classList.remove('is-editing-target');
+      highlightEl.classList.remove('is-editing-target--leaving');
+    };
+
+    if (openModal) {
+      // Mount the modal and fade the highlight out simultaneously — the
+      // backdrop fade-in (tc-modal-backdrop-enter) covers the dissolve so the
+      // user just sees one continuous motion into the dialog.
+      setEditingContent(editId);
+      highlightEl.classList.add('is-editing-target--leaving');
+      window.setTimeout(cleanupHighlight, HIGHLIGHT_FADE_OUT_MS);
+    } else {
+      // Kebab "Edit on Page" flow: no modal, so let the highlight dwell long
+      // enough for the user to see where to click, then fade it out.
+      window.setTimeout(() => {
+        highlightEl.classList.add('is-editing-target--leaving');
+        window.setTimeout(cleanupHighlight, HIGHLIGHT_FADE_OUT_MS);
+      }, HIGHLIGHT_KEEP_MS);
+    }
+  };
 
   useEffect(() => {
     if (!openMenuKey) return;
@@ -927,11 +1091,17 @@ function PublishedContentSection() {
 
   const rows = useMemo<LiveContentRow[]>(() => {
     const layoutIds = new Set<string>(LAYOUT_SECTION_IDS);
-    const fixed = LIVE_CONTENT_ITEMS.filter(
+    // Hide rows whose backing section has been toggled off via Customize Layout —
+    // if the user made it invisible, they shouldn't see an edit row for it.
+    const visibleItems = LIVE_CONTENT_ITEMS.filter((item) => {
+      if (!item.visibilityId) return true;
+      return sectionVisibility[item.visibilityId] !== false;
+    });
+    const fixed = visibleItems.filter(
       (item) => !item.visibilityId || !layoutIds.has(item.visibilityId),
     );
     const byLayoutId = new Map<string, LiveContentItem[]>();
-    LIVE_CONTENT_ITEMS.forEach((item) => {
+    visibleItems.forEach((item) => {
       if (item.visibilityId && layoutIds.has(item.visibilityId)) {
         const list = byLayoutId.get(item.visibilityId) ?? [];
         list.push(item);
@@ -968,7 +1138,7 @@ function PublishedContentSection() {
       out.push({ kind: 'dual', groupKey, groupLabel, addItem, primaryItem });
     }
     return out;
-  }, [sectionOrder]);
+  }, [sectionOrder, sectionVisibility]);
 
   return (
     <>
@@ -997,7 +1167,7 @@ function PublishedContentSection() {
                       <span className="min-w-0 flex-1 text-xs font-medium leading-[1.35] text-primary-700">{row.item.label}</span>
                       <button
                         type="button"
-                        onClick={() => setEditingContent(row.item.editId)}
+                        onClick={() => focusAndEdit(row.item.editId)}
                         aria-label={editTip}
                         title={editTip}
                         className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-primary-600 hover:bg-primary-100 hover:text-primary-800"
@@ -1008,10 +1178,12 @@ function PublishedContentSection() {
                   );
                 }
 
-                // Dual-action rows render as a kebab menu with two items (Add X / Edit Group).
+                // Dual-action rows render as a kebab menu with two items: "Add X"
+                // (opens the Add modal) and "Edit X on Page" (jumps to the section
+                // so the user can edit inline via the section's own hover UI).
                 const open = openMenuKey === row.groupKey;
                 const menuTip = `${row.groupLabel} actions`;
-                const editLabel = `Edit ${row.groupLabel}`;
+                const editLabel = `Edit ${row.groupLabel} on Page`;
                 return (
                   <div key={row.groupKey} className="relative flex h-8 items-center gap-3 px-2">
                     <span className="min-w-0 flex-1 text-xs font-medium leading-[1.35] text-primary-700">
@@ -1040,7 +1212,7 @@ function PublishedContentSection() {
                           className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs font-medium text-primary-700 hover:bg-primary-100"
                           onClick={() => {
                             setOpenMenuKey(null);
-                            setEditingContent(row.addItem.editId);
+                            focusAndEdit(row.addItem.editId);
                           }}
                         >
                           <Plus size={12} strokeWidth={2} aria-hidden className="text-primary-600" />
@@ -1052,7 +1224,9 @@ function PublishedContentSection() {
                           className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs font-medium text-primary-700 hover:bg-primary-100"
                           onClick={() => {
                             setOpenMenuKey(null);
-                            setEditingContent(row.primaryItem.editId);
+                            // Kebab "Edit X" jumps to the section for inline editing —
+                            // no modal, unlike the pencil rows.
+                            focusAndEdit(row.primaryItem.editId, { openModal: false });
                           }}
                         >
                           <Pencil size={12} strokeWidth={2} aria-hidden className="text-primary-600" />
@@ -1090,8 +1264,6 @@ function PublishedContentSection() {
         <ManageSubprocessorsModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'what-we-offer-add' ? (
         <AddProductModal onClose={() => setEditingContent(null)} />
-      ) : editingContent === 'what-we-offer-update' ? (
-        <ManageProductsModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'video-resources-add' ? (
         <NewVideoResourceModal onClose={() => setEditingContent(null)} />
       ) : editingContent === 'video-resources-update' ? (

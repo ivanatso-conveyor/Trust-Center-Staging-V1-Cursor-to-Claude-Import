@@ -25,8 +25,13 @@ const ARIA_LABELS: Record<EditableTrustSectionId, string> = {
   'trusted-by': 'Edit featured customers',
   philosophy: 'Edit our philosophy',
   'coming-soon': 'Edit coming soon',
+  'what-we-offer': 'Edit what we offer',
   'what-we-offer-product': 'Edit product',
+  'video-resources': 'Edit video resources',
   'video-resource': 'Edit video resource',
+  'find-answer': 'Edit documents and knowledge base FAQs',
+  subprocessors: 'Edit subprocessors',
+  announcements: 'Edit announcements',
 };
 
 type Props = {
@@ -37,10 +42,17 @@ type Props = {
   /** When true, the edit pencil shows even in draft mode (skips the locked overlay). */
   editableInDraft?: boolean;
   /**
-   * Published preview only: `draft-an-edit` (default) shows the pill CTA; `pencil-only` matches draft-style pencil
-   * for sections that save live without branching a draft.
+   * When true, skip rendering the draft lock overlay on *this* region — use for inner
+   * regions (e.g. per-product cards) when an ancestor region is already rendering the
+   * section-wide lock. Published-mode overlay still renders normally.
    */
-  publishedOverlay?: 'draft-an-edit' | 'pencil-only';
+  suppressDraftLock?: boolean;
+  /**
+   * Published preview only: `draft-an-edit` (default) shows the pill CTA; `pencil-only` matches draft-style pencil
+   * for sections that save live without branching a draft; `none` renders no overlay at all — use this for sections
+   * that only have kebab-driven add/edit flows in the right panel (no whole-section edit entry point).
+   */
+  publishedOverlay?: 'draft-an-edit' | 'pencil-only' | 'none';
   /** Draft preview lock overlay label when `editableInDraft` is false (default: Switch to Published to edit). */
   draftLockedHint?: string;
   onEditClick: (id: EditableTrustSectionId) => void;
@@ -53,6 +65,7 @@ export default function TrustCenterEditableRegion({
   enabled,
   previewMode = 'published',
   editableInDraft = false,
+  suppressDraftLock = false,
   publishedOverlay = 'draft-an-edit',
   draftLockedHint,
   onEditClick,
@@ -60,13 +73,37 @@ export default function TrustCenterEditableRegion({
   className = '',
 }: Props) {
   if (!enabled) {
-    return <div className={className}>{children}</div>;
+    return (
+      <div data-editable-region={sectionId} className={className}>
+        {children}
+      </div>
+    );
+  }
+
+  // Published + no section-level edit entry point (kebab-only flows) — render the
+  // children plain. Draft mode still shows the lock overlay below.
+  if (previewMode === 'published' && publishedOverlay === 'none') {
+    return (
+      <div data-editable-region={sectionId} className={className}>
+        {children}
+      </div>
+    );
+  }
+
+  // An ancestor region is handling the draft lock — render plain in draft so the
+  // overlays don't stack, but fall through to the normal published overlay below.
+  if (previewMode === 'draft' && suppressDraftLock) {
+    return (
+      <div data-editable-region={sectionId} className={className}>
+        {children}
+      </div>
+    );
   }
 
   if (previewMode === 'draft' && !editableInDraft) {
     const lockLabel = draftLockedHint ?? 'Switch to Published to edit';
     return (
-      <div className={`relative isolate group/tc-edit ${className}`.trim()}>
+      <div data-editable-region={sectionId} className={`relative isolate group/tc-edit ${className}`.trim()}>
         {children}
         <div
           className="absolute inset-0 z-10 flex cursor-not-allowed items-center justify-center opacity-0 pointer-events-none transition-opacity duration-150 motion-reduce:transition-none group-hover/tc-edit:opacity-100 group-hover/tc-edit:pointer-events-auto"
@@ -86,7 +123,7 @@ export default function TrustCenterEditableRegion({
     previewMode === 'published' && publishedOverlay !== 'pencil-only';
 
   return (
-    <div className={`relative isolate group/tc-edit ${className}`.trim()}>
+    <div data-editable-region={sectionId} className={`relative isolate group/tc-edit ${className}`.trim()}>
       {children}
       <button
         type="button"

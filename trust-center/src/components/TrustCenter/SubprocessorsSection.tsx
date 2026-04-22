@@ -4,9 +4,11 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPencil } from '@fortawesome/free-solid-svg-icons';
 import { ChevronDown, ChevronUp, LayoutGrid, List, MapPin, Plus } from 'lucide-react';
 import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
+import { useTrustCenterSectionEdit } from '../../contexts/TrustCenterSectionEditContext';
 import LogoDevMark from '../LogoDevMark';
 import AddSubprocessorModal from './AddSubprocessorModal';
 import UpdateSubprocessorModal from './UpdateSubprocessorModal';
+import TrustCenterEditableRegion from './TrustCenterEditableRegion';
 
 const ROW_GRID =
   'grid grid-cols-[minmax(0,1.35fr)_minmax(0,1.2fr)_minmax(0,1fr)_44px]';
@@ -18,9 +20,17 @@ export default function SubprocessorsSection() {
   const [editingDomain, setEditingDomain] = useState<string | null>(null);
   const displayed = showAll ? subprocessors : subprocessors.slice(0, 4);
   const copy = useTrustCenterCopy();
+  const { enabled, previewMode } = useTrustCenterSectionEdit();
 
   return (
     <div id="section-subprocessors" className="mx-10 py-8 scroll-mt-20">
+      <TrustCenterEditableRegion
+        sectionId="subprocessors"
+        enabled={enabled}
+        previewMode={previewMode}
+        publishedOverlay="none"
+        onEditClick={() => {}}
+      >
       <div className="mb-6 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <h2
@@ -156,6 +166,7 @@ export default function SubprocessorsSection() {
         </div>
       </div>
 
+      </TrustCenterEditableRegion>
       {addOpen ? <AddSubprocessorModal onClose={() => setAddOpen(false)} /> : null}
       {editingDomain ? (
         <UpdateSubprocessorModal

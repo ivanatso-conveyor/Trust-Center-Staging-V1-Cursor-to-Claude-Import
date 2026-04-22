@@ -23,6 +23,13 @@ export default function VideoSection() {
 
   return (
     <div id="section-video-resources" className="mx-10 py-8 scroll-mt-20">
+      <TrustCenterEditableRegion
+        sectionId="video-resources"
+        enabled={enabled}
+        previewMode={previewMode}
+        publishedOverlay="none"
+        onEditClick={() => {}}
+      >
       <h2
         className="mb-5 text-base text-primary-700"
         style={{ fontFamily: "'Neue Montreal', sans-serif", fontWeight: 500 }}
@@ -38,13 +45,14 @@ export default function VideoSection() {
             enabled={enabled}
             previewMode={previewMode}
             publishedOverlay="pencil-only"
-            editableInDraft
+            suppressDraftLock
             onEditClick={() => setEditIndex(i)}
           >
             <VideoCard title={video.title} />
           </TrustCenterEditableRegion>
         ))}
       </div>
+      </TrustCenterEditableRegion>
       {addOpen ? <NewVideoResourceModal onClose={() => setAddOpen(false)} /> : null}
       {editIndex !== null ? (
         <UpdateVideoResourceModal

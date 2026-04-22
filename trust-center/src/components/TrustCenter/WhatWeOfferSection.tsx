@@ -6,13 +6,13 @@ import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
 import { useTrustCenterSectionEdit } from '../../contexts/TrustCenterSectionEditContext';
 import { useWhatWeOfferLayout } from '../../state/whatWeOfferLayout';
 import AddProductModal from './AddProductModal';
-import ManageProductsModal from './ManageProductsModal';
+import UpdateProductModal from './UpdateProductModal';
 import TrustCenterEditableRegion from './TrustCenterEditableRegion';
 
 export default function WhatWeOfferSection() {
   const copy = useTrustCenterCopy();
   const [addOpen, setAddOpen] = useState(false);
-  const [manageOpen, setManageOpen] = useState(false);
+  const [editingProductIndex, setEditingProductIndex] = useState<number | null>(null);
   const { enabled, previewMode } = useTrustCenterSectionEdit();
   const { order, layout } = useWhatWeOfferLayout();
 
@@ -25,6 +25,13 @@ export default function WhatWeOfferSection() {
 
   return (
     <div id="section-what-we-offer" className="mx-10 py-8 scroll-mt-20">
+      <TrustCenterEditableRegion
+        sectionId="what-we-offer"
+        enabled={enabled}
+        previewMode={previewMode}
+        publishedOverlay="none"
+        onEditClick={() => {}}
+      >
       <div className="flex items-center justify-between gap-4 mb-5">
         <h2
           className="text-base text-primary-700"
@@ -42,15 +49,17 @@ export default function WhatWeOfferSection() {
         </button>
       </div>
       <div className={gridClass}>
-        {orderedProducts.map((product) => (
+        {orderedProducts.map((product) => {
+          const productIdx = products.findIndex((p) => p.name === product.name);
+          return (
           <TrustCenterEditableRegion
             key={product.name}
             sectionId="what-we-offer-product"
             enabled={enabled}
             previewMode={previewMode}
             publishedOverlay="pencil-only"
-            editableInDraft
-            onEditClick={() => setManageOpen(true)}
+            suppressDraftLock
+            onEditClick={() => setEditingProductIndex(productIdx)}
           >
             <div>
               <h3 className="text-sm font-medium text-primary-800">{product.name}</h3>
@@ -67,10 +76,17 @@ export default function WhatWeOfferSection() {
               </div>
             </div>
           </TrustCenterEditableRegion>
-        ))}
+          );
+        })}
       </div>
+      </TrustCenterEditableRegion>
       {addOpen ? <AddProductModal onClose={() => setAddOpen(false)} /> : null}
-      {manageOpen ? <ManageProductsModal onClose={() => setManageOpen(false)} /> : null}
+      {editingProductIndex !== null ? (
+        <UpdateProductModal
+          productIndex={editingProductIndex}
+          onClose={() => setEditingProductIndex(null)}
+        />
+      ) : null}
     </div>
   );
 }

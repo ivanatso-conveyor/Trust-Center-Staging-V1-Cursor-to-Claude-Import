@@ -1,4 +1,6 @@
-import { Fragment, useCallback, useMemo, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faGripVertical } from '@fortawesome/free-solid-svg-icons';
 import { getDesignerTrustCenterPresentation, getPublishedPresentation, useDesigner } from '../../context/DesignerContext';
 import { ProductFilterProvider } from '../../contexts/ProductFilterContext';
 import { ReviewingProductFilterProvider } from '../../contexts/ReviewingProductFilterContext';
@@ -45,7 +47,10 @@ function buildRenderPlan(order: readonly string[]): LayoutSectionId[] {
 
 export default function TrustCenterContent({ standalone = false }: TrustCenterContentProps) {
   const [editSection, setEditSection] = useState<EditableTrustSectionId | null>(null);
-  const { state, openDraftWorkspaceFromPublishedPreview } = useDesigner();
+  const { state, openDraftWorkspaceFromPublishedPreview, reorderSections } = useDesigner();
+  /** Preview-side DnD (draft mode only). Indices are into the rendered `plan`. */
+  const [draggingPlanIndex, setDraggingPlanIndex] = useState<number | null>(null);
+  const [dropIndicatorPlanIndex, setDropIndicatorPlanIndex] = useState<number | null>(null);
   const presentation = useMemo(
     () =>
       standalone ? getPublishedPresentation(state) : getDesignerTrustCenterPresentation(state),
@@ -69,6 +74,32 @@ export default function TrustCenterContent({ standalone = false }: TrustCenterCo
   };
 
   const plan = buildRenderPlan(sectionOrder).filter((id) => show(id));
+
+  /** DnD is only offered in the designer's draft preview; public page and published preview stay static. */
+  const canReorder = !standalone && state.previewMode === 'draft';
+
+  const clearDrag = useCallback(() => {
+    setDraggingPlanIndex(null);
+    setDropIndicatorPlanIndex(null);
+  }, []);
+
+  const commitReorder = useCallback(
+    (fromPlanIdx: number, insertBeforePlanIdx: number) => {
+      if (fromPlanIdx < 0 || fromPlanIdx >= plan.length) return;
+      const bounded = Math.max(0, Math.min(insertBeforePlanIdx, plan.length));
+      if (bounded === fromPlanIdx || bounded === fromPlanIdx + 1) return;
+      const draggedId = plan[fromPlanIdx];
+      const fromSectionIdx = sectionOrder.indexOf(draggedId);
+      if (fromSectionIdx < 0) return;
+      const insertBeforeSectionIdx =
+        bounded >= plan.length
+          ? sectionOrder.length
+          : sectionOrder.indexOf(plan[bounded]);
+      if (insertBeforeSectionIdx < 0) return;
+      reorderSections(fromSectionIdx, insertBeforeSectionIdx);
+    },
+    [plan, sectionOrder, reorderSections],
+  );
 
   const brandVars = {
     '--trust-center-header-color': presentation.primaryColor,
@@ -155,10 +186,63 @@ export default function TrustCenterContent({ standalone = false }: TrustCenterCo
 
                 {plan.map((id, idx) => (
                   <Fragment key={id}>
-                    {renderSection(id)}
+                    {canReorder &&
+                    dropIndicatorPlanIndex === idx &&
+                    draggingPlanIndex !== null &&
+                    draggingPlanIndex !== idx &&
+                    draggingPlanIndex !== idx - 1 ? (
+                      <SectionDropIndicator />
+                    ) : null}
+                    <SectionDnDWrapper
+                      canReorder={canReorder}
+                      index={idx}
+                      isDragging={draggingPlanIndex === idx}
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(idx));
+                        setDraggingPlanIndex(idx);
+                        setDropIndicatorPlanIndex(null);
+                      }}
+                      onDragOver={(e) => {
+                        if (draggingPlanIndex === null) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                        const mid = rect.top + rect.height / 2;
+                        let insertBefore = e.clientY < mid ? idx : idx + 1;
+                        insertBefore = Math.max(0, Math.min(insertBefore, plan.length));
+                        if (insertBefore === draggingPlanIndex || insertBefore === draggingPlanIndex + 1) {
+                          setDropIndicatorPlanIndex(null);
+                        } else {
+                          setDropIndicatorPlanIndex(insertBefore);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (draggingPlanIndex === null) {
+                          clearDrag();
+                          return;
+                        }
+                        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                        const mid = rect.top + rect.height / 2;
+                        let insertBefore = e.clientY < mid ? idx : idx + 1;
+                        insertBefore = Math.max(0, Math.min(insertBefore, plan.length));
+                        commitReorder(draggingPlanIndex, insertBefore);
+                        clearDrag();
+                      }}
+                      onDragEnd={clearDrag}
+                    >
+                      {renderSection(id)}
+                    </SectionDnDWrapper>
                     {idx < plan.length - 1 ? <Divider /> : null}
                   </Fragment>
                 ))}
+                {canReorder &&
+                dropIndicatorPlanIndex === plan.length &&
+                draggingPlanIndex !== null &&
+                draggingPlanIndex !== plan.length - 1 ? (
+                  <SectionDropIndicator />
+                ) : null}
               </div>
             </div>
             {editSection === 'quick-links' ? (
@@ -191,4 +275,62 @@ export default function TrustCenterContent({ standalone = false }: TrustCenterCo
 
 function Divider() {
   return <div className="mx-10 my-10 border-t border-primary-400" />;
+}
+
+/**
+ * Drag-and-drop wrapper for a Trust Center section in the designer draft preview.
+ * Shows a grip handle on hover; the handle is the draggable element so text selection
+ * inside the section stays intact. Drop target is the whole section.
+ */
+function SectionDnDWrapper({
+  canReorder,
+  index,
+  isDragging,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+  children,
+}: {
+  canReorder: boolean;
+  index: number;
+  isDragging: boolean;
+  onDragStart: (e: React.DragEvent) => void;
+  onDragOver: (e: React.DragEvent) => void;
+  onDrop: (e: React.DragEvent) => void;
+  onDragEnd: () => void;
+  children: ReactNode;
+}) {
+  if (!canReorder) {
+    return <>{children}</>;
+  }
+  return (
+    <div
+      className={`group/tc-drag relative transition-opacity ${
+        isDragging ? 'opacity-40' : ''
+      }`}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
+      <span
+        draggable
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        role="button"
+        tabIndex={0}
+        aria-label={`Drag to reorder section ${index + 1}`}
+        className="absolute left-1 top-8 z-30 flex h-7 w-5 cursor-grab items-center justify-center rounded border border-primary-400 bg-white text-primary-600 opacity-0 shadow-sm transition-opacity hover:text-primary-800 active:cursor-grabbing group-hover/tc-drag:opacity-100 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link-400"
+      >
+        <FontAwesomeIcon icon={faGripVertical} className="h-3 w-3" aria-hidden />
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/** Blue indicator line that appears between sections while dragging, showing where the drop will land. */
+function SectionDropIndicator() {
+  return (
+    <div className="mx-10 my-3 h-1 rounded-full bg-link-400" aria-hidden />
+  );
 }

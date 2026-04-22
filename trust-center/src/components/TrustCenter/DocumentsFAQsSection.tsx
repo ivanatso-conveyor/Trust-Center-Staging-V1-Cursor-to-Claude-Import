@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { productFilters, bigCards, documentsFaqTiles } from '../../constants/data';
 import { certifications } from '../../constants/certifications';
 import { useReviewingProductFilter } from '../../contexts/ReviewingProductFilterContext';
+import { useTrustCenterSectionEdit } from '../../contexts/TrustCenterSectionEditContext';
 import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
 import MaterialIcon from '../MaterialIcon';
 import ProductFilterChips from './ProductFilterChips';
 import DocumentsSearchModal from './DocumentsSearchModal';
+import TrustCenterEditableRegion from './TrustCenterEditableRegion';
 
 const CARD_SHADOW =
   '0px 1px 2px 0px rgba(67,90,111,0.22), 0px 0px 1px 0px rgba(67,90,111,0.45)';
@@ -35,10 +37,19 @@ function DocumentComplianceBadges() {
 export default function DocumentsFAQsSection() {
   const { activeReviewingFilter, setActiveReviewingFilter } = useReviewingProductFilter();
   const copy = useTrustCenterCopy();
+  const { enabled, previewMode } = useTrustCenterSectionEdit();
   const [searchOpen, setSearchOpen] = useState<string | null>(null);
 
   return (
-    <div id="section-find-answer" className="mx-10 py-8 flex flex-col gap-4 scroll-mt-20">
+    <div id="section-find-answer" className="mx-10 py-8 scroll-mt-20">
+      <TrustCenterEditableRegion
+        sectionId="find-answer"
+        enabled={enabled}
+        previewMode={previewMode}
+        publishedOverlay="none"
+        onEditClick={() => {}}
+        className="flex flex-col gap-4"
+      >
       <h2
         className="text-base font-medium text-primary-700 leading-[1.35] shrink-0"
         style={{ fontFamily: "'Neue Montreal', sans-serif", fontWeight: 500 }}
@@ -154,6 +165,7 @@ export default function DocumentsFAQsSection() {
           </div>
         </div>
       </div>
+      </TrustCenterEditableRegion>
       {searchOpen ? (
         <DocumentsSearchModal
           initialPanelKey={searchOpen}

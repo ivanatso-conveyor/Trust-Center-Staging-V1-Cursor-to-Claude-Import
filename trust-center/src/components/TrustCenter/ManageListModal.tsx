@@ -1,8 +1,7 @@
 /**
  * ManageListModal
  * Shared shell for the "list-with-pencils" pattern used by Update Subprocessors,
- * Update Announcements, and Update Video Resources. Mirrors the visual language
- * of ManageProductsModal (without the Layout section).
+ * Update Announcements, and Update Video Resources.
  *
  * Includes prototype-only drag-to-reorder: items can be dragged via the grip
  * handle at the left of each row; reorder is held in local state and not
