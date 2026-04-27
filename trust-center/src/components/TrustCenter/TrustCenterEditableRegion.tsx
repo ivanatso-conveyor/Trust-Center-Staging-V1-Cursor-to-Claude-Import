@@ -64,7 +64,7 @@ export default function TrustCenterEditableRegion({
   sectionId,
   enabled,
   previewMode = 'published',
-  editableInDraft = false,
+  editableInDraft: _editableInDraft = false,
   suppressDraftLock = false,
   publishedOverlay = 'draft-an-edit',
   draftLockedHint,

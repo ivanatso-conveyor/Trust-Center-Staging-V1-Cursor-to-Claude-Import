@@ -14,7 +14,12 @@ const TITLES: Record<EditableTrustSectionId, string> = {
   philosophy: 'Edit our philosophy',
   'coming-soon': 'Edit coming soon',
   'what-we-offer-product': 'Edit product',
+  'what-we-offer': 'Edit what we offer',
   'video-resource': 'Edit video resource',
+  'video-resources': 'Edit video resources',
+  'find-answer': 'Edit documents & knowledge base FAQs',
+  subprocessors: 'Edit subprocessors',
+  announcements: 'Edit announcements',
 };
 
 type Props = {

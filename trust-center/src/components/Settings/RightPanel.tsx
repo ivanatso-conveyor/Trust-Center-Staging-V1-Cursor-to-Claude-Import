@@ -1826,7 +1826,7 @@ function DropSlotPreview({
 function FixedSectionTooltip({
   text,
   children,
-  position = 'top',
+  position = 'right',
 }: {
   text: string;
   children: React.ReactNode;
