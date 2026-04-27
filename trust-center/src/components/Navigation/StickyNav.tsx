@@ -107,7 +107,7 @@ export default function StickyNav({
           <>
             <button
               type="button"
-              className="relative z-0 flex min-w-0 max-w-[180px] items-center justify-center gap-1 h-10 rounded-[20px] px-2 text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80"
+              className="relative z-0 flex min-w-0 max-w-[180px] items-center justify-center gap-1.5 h-10 rounded-[20px] px-4 text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80"
               style={{ backgroundColor: 'var(--trust-center-accent-color, #292951)' }}
               onClick={() => {
                 /* Chat not wired in prototype */

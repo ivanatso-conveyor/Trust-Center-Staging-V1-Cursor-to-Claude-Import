@@ -86,7 +86,12 @@ import TrustCenterAgentConfigurationSection from './TrustCenterAgentConfiguratio
  */
 const SHOW_DRAFTABLE_CONTENT_ACCORDION = false;
 
-export default function RightPanel() {
+type RightPanelProps = {
+  workspaceTab: 'draft' | 'published';
+  onWorkspaceTabChange: (tab: 'draft' | 'published') => void;
+};
+
+export default function RightPanel({ workspaceTab, onWorkspaceTabChange }: RightPanelProps) {
   const {
     state,
     setPublicView,
@@ -99,11 +104,10 @@ export default function RightPanel() {
     createDraft,
     registerOpenDraftWorkspaceHandler,
   } = useDesigner();
-  const [workspaceTab, setWorkspaceTab] = useState<'draft' | 'published'>('published');
 
   useEffect(() => {
     registerOpenDraftWorkspaceHandler(() => {
-      setWorkspaceTab('draft');
+      onWorkspaceTabChange('draft');
       if (state.drafts.length === 0) {
         createDraft();
       } else {
@@ -115,23 +119,23 @@ export default function RightPanel() {
 
   useEffect(() => {
     if (state.drafts.length === 0) {
-      setWorkspaceTab('published');
+      onWorkspaceTabChange('published');
     }
   }, [state.drafts.length]);
 
   const prevPublishedRef = useRef(state.publishedSnapshot);
   useEffect(() => {
     if (state.publishedSnapshot !== prevPublishedRef.current) {
-      setWorkspaceTab('published');
+      onWorkspaceTabChange('published');
       prevPublishedRef.current = state.publishedSnapshot;
     }
   }, [state.publishedSnapshot]);
 
   const switchWorkspaceTab = (tab: 'draft' | 'published') => {
-    setWorkspaceTab(tab);
+    onWorkspaceTabChange(tab);
     if (tab === 'published') {
       setPreviewMode('published');
-    } else if (state.drafts.length > 0) {
+    } else {
       setPreviewMode('draft');
     }
   };
@@ -146,8 +150,24 @@ export default function RightPanel() {
             </div>
             <DraftStagingSection />
           </div>
-          {state.drafts.length > 0 ? (
-            <div id="draft-editor-settings" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+          <div
+            id="draft-editor-settings"
+            className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+          >
+            <div
+              className={
+                state.drafts.length === 0
+                  ? 'pointer-events-none select-none opacity-40'
+                  : undefined
+              }
+              aria-disabled={state.drafts.length === 0 ? true : undefined}
+            >
+              <CustomizeLayoutSection
+                sectionOrder={state.sectionOrder}
+                sectionVisibility={state.sectionVisibility}
+                onToggle={toggleSection}
+                reorderSections={reorderSections}
+              />
               <PublicViewSection publicView={state.publicView} onChange={setPublicView} />
               {SHOW_DRAFTABLE_CONTENT_ACCORDION ? (
                 <DraftableContentSection onSwitchToPublished={() => switchWorkspaceTab('published')} />
@@ -163,14 +183,8 @@ export default function RightPanel() {
               <TrustCenterAgentConfigurationSection />
               <ImagerySection />
               <LocalizationSection />
-              <CustomizeLayoutSection
-                sectionOrder={state.sectionOrder}
-                sectionVisibility={state.sectionVisibility}
-                onToggle={toggleSection}
-                reorderSections={reorderSections}
-              />
             </div>
-          ) : null}
+          </div>
         </>
       ) : (
         <>
@@ -179,9 +193,9 @@ export default function RightPanel() {
               <DesignerWorkspaceTabList value={workspaceTab} onChange={switchWorkspaceTab} />
             </div>
             <div className="bg-primary-100 px-5 py-3">
-              <h4 className="mb-1 text-sm font-medium text-primary-800">Live Trust Centers</h4>
+              <h4 className="mb-1 text-sm font-medium text-primary-800">Active Trust Centers</h4>
               <p className="text-xs leading-relaxed text-primary-700">
-                View all currently published Trust Centers. To make edits, go to the draft tab before publishing.
+                View currently active Trust Centers. Toggle the trust center on/off to move from Live link back to a preview link.
               </p>
             </div>
             <div className="bg-primary-100">
@@ -473,14 +487,31 @@ function PublishedSnapshot({
   pub,
   liveLocaleLabels,
   changelogNote,
+  isVisitorLive,
 }: {
   pub: StageablePresentation;
   liveLocaleLabels: string[];
   changelogNote?: string;
+  isVisitorLive: boolean;
 }) {
   return (
     <div className="space-y-2.5 px-3 py-2.5">
       <dl className="space-y-2.5 text-xs">
+        <div className="flex items-start justify-between gap-3">
+          <dt className="shrink-0 text-primary-600">
+            {isVisitorLive ? 'Share Link' : 'Preview link'}
+          </dt>
+          <dd className="min-w-0 text-right">
+            <a
+              href={isVisitorLive ? 'https://trust.mediacore.com' : 'https://pr-3348.preview.chq'}
+              target="_blank"
+              rel="noreferrer"
+              className="text-link-400 hover:underline break-all"
+            >
+              {isVisitorLive ? 'trust.mediacore.com' : 'pr-3348.preview.chq'}
+            </a>
+          </dd>
+        </div>
         <div className="flex items-start justify-between gap-3">
           <dt className="shrink-0 text-primary-600">Public view</dt>
           <dd className="text-right font-medium text-primary-800">
@@ -681,6 +712,7 @@ function PublishedOverviewSection() {
               {detailOpen ? (
                 <PublishedSnapshot
                   pub={pub}
+                  isVisitorLive={isVisitorLive}
                   liveLocaleLabels={includedLanguageLabels}
                   changelogNote={state.publishedChangelogNote}
                 />
@@ -1791,6 +1823,97 @@ function DropSlotPreview({
   );
 }
 
+function FixedSectionTooltip({
+  text,
+  children,
+  position = 'top',
+}: {
+  text: string;
+  children: React.ReactNode;
+  position?: 'right' | 'left';
+}) {
+  const isRight = position === 'right';
+  return (
+    <span className="group/tip relative inline-flex">
+      {children}
+      <span
+        role="tooltip"
+        className={`pointer-events-none absolute z-[9999] whitespace-nowrap rounded-md bg-primary-800 px-2.5 py-1.5 text-[11px] font-medium text-white opacity-0 shadow-lg transition-opacity group-hover/tip:opacity-100 ${
+          isRight
+            ? 'left-full top-1/2 ml-2 -translate-y-1/2'
+            : 'right-full top-1/2 mr-2 -translate-y-1/2'
+        }`}
+      >
+        {text}
+        <span
+          className={`absolute h-0 w-0 ${
+            isRight
+              ? 'right-full top-1/2 -translate-y-1/2 border-y-[5px] border-r-[5px] border-y-transparent border-r-primary-800'
+              : 'left-full top-1/2 -translate-y-1/2 border-y-[5px] border-l-[5px] border-y-transparent border-l-primary-800'
+          }`}
+          aria-hidden
+        />
+      </span>
+    </span>
+  );
+}
+
+function FixedHeaderSections() {
+  const [quickLinksVisible, setQuickLinksVisible] = useState(true);
+  const lockedRows: { label: string; alwaysVisible: boolean }[] = [
+    { label: 'Trust Center imagery', alwaysVisible: true },
+    { label: 'Company profile', alwaysVisible: true },
+    { label: 'Quick links', alwaysVisible: false },
+  ];
+  return (
+    <div className="mb-1">
+      {lockedRows.map(({ label, alwaysVisible }) => {
+        const isVisible = alwaysVisible || quickLinksVisible;
+        return (
+          <div
+            key={label}
+            className="flex items-center gap-2 rounded-md py-2 px-2"
+          >
+            {alwaysVisible ? (
+              <FixedSectionTooltip text="Always visible" position="right">
+                <span className="shrink-0 p-0.5 text-primary-400 cursor-not-allowed">
+                  <FontAwesomeIcon icon={faEye} className="right-panel-layout-row-icon" />
+                </span>
+              </FixedSectionTooltip>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setQuickLinksVisible(!quickLinksVisible)}
+                className="shrink-0 p-0.5 text-primary-700 hover:opacity-80"
+                title={isVisible ? `Hide ${label}` : `Show ${label}`}
+                aria-label={isVisible ? `Hide ${label}` : `Show ${label}`}
+              >
+                <FontAwesomeIcon
+                  icon={isVisible ? faEye : faEyeSlash}
+                  className={`right-panel-layout-row-icon ${isVisible ? 'text-primary-700' : 'text-primary-500 opacity-40'}`}
+                />
+              </button>
+            )}
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span className="truncate text-xs font-medium text-primary-700">
+                {label}
+              </span>
+              <span className="shrink-0 p-0.5 text-primary-500">
+                <FontAwesomeIcon icon={faLink} className="right-panel-layout-row-icon" />
+              </span>
+            </div>
+            <FixedSectionTooltip text="Section cannot be moved" position="left">
+              <span className="shrink-0 p-0.5 text-primary-400 cursor-not-allowed">
+                <FontAwesomeIcon icon={faGripLines} className="right-panel-layout-row-icon" />
+              </span>
+            </FixedSectionTooltip>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function CustomizeLayoutSection({
   sectionOrder,
   sectionVisibility,
@@ -1851,6 +1974,8 @@ function CustomizeLayoutSection({
       </button>
       {expanded && (
         <div className="px-5 pb-4">
+          {/* Fixed header/identity sections — not draggable */}
+          <FixedHeaderSections />
           <div
             ref={listRef}
             role="list"

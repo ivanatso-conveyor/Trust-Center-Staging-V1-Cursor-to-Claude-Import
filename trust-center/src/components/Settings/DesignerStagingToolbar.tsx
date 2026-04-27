@@ -7,7 +7,12 @@ import TrustCenterModalBackdrop from '../TrustCenter/TrustCenterModalBackdrop';
 /**
  * Designer shell: preview toggle, publish status, and quick publish above the Trust Center column.
  */
-export default function DesignerStagingToolbar() {
+type ToolbarProps = {
+  workspaceTab: 'draft' | 'published';
+  onWorkspaceTabChange: (tab: 'draft' | 'published') => void;
+};
+
+export default function DesignerStagingToolbar({ workspaceTab, onWorkspaceTabChange }: ToolbarProps) {
   const { state, setPreviewMode, isActiveDraftDirty, publishActiveDraft } = useDesigner();
   const [publishOpen, setPublishOpen] = useState(false);
   const [changelogNote, setChangelogNote] = useState('');
@@ -22,89 +27,96 @@ export default function DesignerStagingToolbar() {
     const fallback = formatTrustCenterName();
     return byLocale && byLocale.trim() !== '' ? byLocale : fallback;
   }, [state.publishedTrustCenterNames, state.previewLocale]);
-  const draftToggleLabel =
-    state.drafts.length === 0
-      ? 'Draft'
-      : activeDraft
-        ? activeDraft.name
-        : 'Draft';
-  const draftToggleTitle =
-    state.drafts.length > 0 && activeDraft
+  const noDrafts = state.drafts.length === 0;
+  const draftToggleLabel = noDrafts
+    ? 'Draft Preview'
+    : activeDraft
+      ? activeDraft.name
+      : 'Draft';
+  const draftToggleTitle = noDrafts
+    ? 'Preview draft workspace — create a draft from the right panel to start editing'
+    : activeDraft
       ? `Preview this draft in the center: ${activeDraft.name}`
       : 'Preview staged draft in the center column';
+  const isDraftSideActive = workspaceTab === 'draft' || state.previewMode === 'draft';
+  const autosavedTime = activeDraft
+    ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(
+        new Date(activeDraft.updatedAt),
+      )
+    : null;
+  const statusTooltip = noDrafts
+    ? 'Preview matches the live Trust Center'
+    : isActiveDraftDirty
+      ? `Unpublished changes${autosavedTime ? ` · Autosaved ${autosavedTime}` : ''}`
+      : `Draft: No unpublished changes${autosavedTime ? ` · Autosaved ${autosavedTime}` : ''}`;
 
   return (
     <>
-      <div className="z-[100] flex min-h-[3rem] shrink-0 flex-wrap items-center gap-3 overflow-x-auto border-b border-primary-400 bg-white px-6 py-2.5">
-        <div className="min-w-0 flex-[1_1_10rem]">
-          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-xs leading-snug">
-            {state.drafts.length === 0 ? (
-              <span
-                className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-brand-600"
-                title="Preview matches the live Trust Center"
-              >
-                <span className="h-2 w-2 shrink-0 rounded-full bg-brand-400" aria-hidden />
-                Published view
-              </span>
-            ) : isActiveDraftDirty ? (
-              <span className="text-primary-700">
-                <span className="font-semibold text-primary-800">Unpublished changes</span>
-                {activeDraft ? (
-                  <>
-                    {' · '}Autosaved{' '}
-                    {new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(
-                      new Date(activeDraft.updatedAt),
-                    )}
-                  </>
-                ) : null}
-              </span>
-            ) : (
-              <span className="text-primary-700">
-                Draft: No unpublished changes
-                {activeDraft ? (
-                  <>
-                    {' · '}Autosaved{' '}
-                    {new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(
-                      new Date(activeDraft.updatedAt),
-                    )}
-                  </>
-                ) : null}
-              </span>
-            )}
-          </p>
+      <div className="z-[100] flex h-12 shrink-0 items-center gap-3 border-b border-primary-400 bg-white px-6">
+        <div className="min-w-0 flex-1">
+          {noDrafts && isDraftSideActive ? null : (
+            <p className="flex min-w-0 items-center gap-x-2 text-xs leading-snug truncate" title={statusTooltip}>
+              {noDrafts ? (
+                <span
+                  className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-brand-600"
+                >
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-brand-400" aria-hidden />
+                  Published view
+                </span>
+              ) : isActiveDraftDirty ? (
+                <span className="truncate text-primary-700">
+                  <span className="font-semibold text-primary-800">Unpublished changes</span>
+                  {autosavedTime ? <>{' · '}Autosaved {autosavedTime}</> : null}
+                </span>
+              ) : (
+                <span className="truncate text-primary-700">
+                  Draft: No unpublished changes
+                  {autosavedTime ? <>{' · '}Autosaved {autosavedTime}</> : null}
+                </span>
+              )}
+            </p>
+          )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
+        <div className="flex min-w-0 items-center justify-center">
           <div
-            className="flex w-[31rem] min-w-[31rem] shrink-0 rounded border border-primary-400 bg-white p-0.5"
+            className="flex w-[31rem] min-w-0 rounded border border-primary-400 bg-white p-0.5"
             role="group"
             aria-label="Center column preview source"
           >
             <button
               type="button"
-              disabled={state.drafts.length === 0}
-              title={draftToggleTitle}
+              title={draftToggleLabel}
               aria-label={draftToggleTitle}
-              className={`flex min-h-0 min-w-0 flex-1 basis-0 items-center justify-center truncate rounded px-2.5 py-1 text-center text-xs font-medium ${
-                state.previewMode === 'draft' ? 'bg-primary-800 text-white' : 'text-primary-800 hover:bg-primary-100'
-              } disabled:cursor-not-allowed disabled:bg-primary-200 disabled:text-primary-500 disabled:hover:bg-primary-200`}
-              onClick={() => setPreviewMode('draft')}
+              className={`min-w-0 flex-1 truncate rounded py-1 text-center text-xs font-medium ${
+                isDraftSideActive ? 'bg-primary-800 text-white' : 'text-primary-800 hover:bg-primary-100'
+              }`}
+              onClick={() => {
+                onWorkspaceTabChange('draft');
+                if (!noDrafts) {
+                  setPreviewMode('draft');
+                }
+              }}
             >
-              <span className="block min-w-0 w-full truncate text-center">{draftToggleLabel}</span>
+              {draftToggleLabel}
             </button>
             <button
               type="button"
-              className={`flex min-h-0 min-w-0 flex-1 basis-0 items-center justify-center truncate rounded px-2.5 py-1 text-xs font-medium ${
-                state.previewMode === 'published' ? 'bg-primary-800 text-white' : 'text-primary-800 hover:bg-primary-100'
+              title="Published"
+              className={`min-w-0 flex-1 truncate rounded py-1 text-center text-xs font-medium ${
+                !isDraftSideActive ? 'bg-primary-800 text-white' : 'text-primary-800 hover:bg-primary-100'
               }`}
-              onClick={() => setPreviewMode('published')}
+              onClick={() => {
+                onWorkspaceTabChange('published');
+                setPreviewMode('published');
+              }}
             >
               Published
             </button>
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-[1_1_10rem] justify-end">
+        <div className="flex min-w-0 flex-1 justify-end">
           <button
             type="button"
             disabled={!isActiveDraftDirty}

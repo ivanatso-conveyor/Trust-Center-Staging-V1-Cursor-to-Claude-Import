@@ -100,7 +100,7 @@ export default function TrustCenterEditableRegion({
     );
   }
 
-  if (previewMode === 'draft' && !editableInDraft) {
+  if (previewMode === 'draft') {
     const lockLabel = draftLockedHint ?? 'Switch to Published to edit';
     return (
       <div data-editable-region={sectionId} className={`relative isolate group/tc-edit ${className}`.trim()}>

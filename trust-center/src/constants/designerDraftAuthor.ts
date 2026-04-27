@@ -14,7 +14,7 @@ export function formatDraftLabel(updatedAt: number): string {
     hour: 'numeric',
     minute: '2-digit',
   }).format(d);
-  return `Draft ${mm}/${dd}/${yy} at ${time}`;
+  return `Trust Center ${mm}/${dd}/${yy} at ${time}`;
 }
 
 /** e.g. `Trust Center 4-13-26` (short date, no zero-padding on month/day). */

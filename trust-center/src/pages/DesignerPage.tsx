@@ -3,9 +3,14 @@ import LeftNav from '../components/Navigation/LeftNav';
 import TrustCenterContent from '../components/TrustCenter/TrustCenterContent';
 import DesignerStagingToolbar from '../components/Settings/DesignerStagingToolbar';
 import RightPanel from '../components/Settings/RightPanel';
+import { useDesigner } from '../context/DesignerContext';
 
 export default function DesignerPage() {
+  const { state } = useDesigner();
   const [leftNavCollapsed, setLeftNavCollapsed] = useState(false);
+  const [workspaceTab, setWorkspaceTab] = useState<'draft' | 'published'>('published');
+
+  const noDraftPreview = workspaceTab === 'draft' && state.drafts.length === 0;
 
   /** Lock document scroll: only the center/right columns scroll inside the shell — not the window. */
   useLayoutEffect(() => {
@@ -32,10 +37,12 @@ export default function DesignerPage() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 min-w-0 flex-1 flex-row">
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <DesignerStagingToolbar />
-              <TrustCenterContent />
+              <DesignerStagingToolbar workspaceTab={workspaceTab} onWorkspaceTabChange={setWorkspaceTab} />
+              <div className={noDraftPreview ? 'relative min-h-0 flex-1 overflow-hidden opacity-40 pointer-events-none' : 'min-h-0 flex-1 overflow-y-auto'}>
+                <TrustCenterContent />
+              </div>
             </div>
-            <RightPanel />
+            <RightPanel workspaceTab={workspaceTab} onWorkspaceTabChange={setWorkspaceTab} />
           </div>
         </div>
       </div>
