@@ -7,8 +7,8 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, GripVertical, X } from 'lucide-react';
 import { trustedByLogos } from '../../constants/data';
-import LogoDevMark from '../LogoDevMark';
 import TrustCenterModalBackdrop from './TrustCenterModalBackdrop';
+import { localLogos } from './trustedByLocalLogos';
 
 type Props = { onClose: () => void };
 
@@ -95,14 +95,22 @@ export default function TrustedBySettingsModal({ onClose }: Props) {
                       style={{ backgroundColor: row.circleBg }}
                       aria-hidden
                     >
-                      <LogoDevMark
-                        domain={row.domain}
-                        brandName={row.name}
-                        sizePx={24}
-                        className="h-full w-full object-contain"
-                        fallbackClassName="h-full w-full text-white text-[8px] font-bold"
-                        fallbackStyle={{ backgroundColor: row.circleBg }}
-                      />
+                      {localLogos[row.domain] ? (
+                        <img
+                          src={localLogos[row.domain]}
+                          alt={`${row.name} logo`}
+                          width={24}
+                          height={24}
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <span
+                          className="flex h-full w-full items-center justify-center text-[8px] font-bold text-white"
+                          style={{ backgroundColor: row.circleBg }}
+                        >
+                          {row.name.charAt(0)}
+                        </span>
+                      )}
                     </div>
                     <span className="min-w-0 flex-1 truncate text-base font-medium leading-[1.35] text-primary-700">
                       {row.name}
