@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { subprocessors } from '../../constants/data';
-import LogoDevMark from '../LogoDevMark';
+import { subprocessorLogos } from './subprocessorLocalLogos';
 import TrustCenterModalBackdrop from './TrustCenterModalBackdrop';
 
 type Props = {
@@ -100,14 +100,19 @@ export default function UpdateSubprocessorModal({ initialDomain, onClose }: Prop
                   onClick={() => setPickerOpen((v) => !v)}
                   className="flex h-10 w-full items-center gap-2 rounded border border-primary-400 bg-white px-3 text-left shadow-[0px_1px_4px_0px_rgba(0,0,0,0.05)] hover:bg-primary-100"
                 >
-                  <LogoDevMark
-                    domain={active.domain}
-                    brandName={active.name}
-                    sizePx={20}
-                    alt=""
-                    className="h-5 w-5 shrink-0 rounded"
-                    fallbackClassName="h-5 w-5 shrink-0 rounded bg-primary-300 text-[9px] text-primary-700"
-                  />
+                  {subprocessorLogos[active.domain] ? (
+                    <img
+                      src={subprocessorLogos[active.domain]}
+                      alt=""
+                      width={20}
+                      height={20}
+                      className="h-5 w-5 shrink-0 rounded object-contain"
+                    />
+                  ) : (
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-primary-300 text-[9px] font-bold text-primary-700">
+                      {active.name.charAt(0)}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1 truncate text-sm text-primary-800">{active.name}</span>
                   <ChevronDown
                     size={16}
@@ -137,14 +142,19 @@ export default function UpdateSubprocessorModal({ initialDomain, onClose }: Prop
                               isActive ? 'bg-primary-100 text-primary-900' : 'text-primary-800'
                             }`}
                           >
-                            <LogoDevMark
-                              domain={sp.domain}
-                              brandName={sp.name}
-                              sizePx={20}
-                              alt=""
-                              className="h-5 w-5 shrink-0 rounded"
-                              fallbackClassName="h-5 w-5 shrink-0 rounded bg-primary-300 text-[9px] text-primary-700"
-                            />
+                            {subprocessorLogos[sp.domain] ? (
+                              <img
+                                src={subprocessorLogos[sp.domain]}
+                                alt=""
+                                width={20}
+                                height={20}
+                                className="h-5 w-5 shrink-0 rounded object-contain"
+                              />
+                            ) : (
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-primary-300 text-[9px] font-bold text-primary-700">
+                                {sp.name.charAt(0)}
+                              </span>
+                            )}
                             <span className="min-w-0 flex-1 truncate">{sp.name}</span>
                           </button>
                         </li>

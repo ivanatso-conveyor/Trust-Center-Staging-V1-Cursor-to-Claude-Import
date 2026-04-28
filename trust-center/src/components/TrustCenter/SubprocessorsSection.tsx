@@ -5,7 +5,7 @@ import { faPencil } from '@fortawesome/free-solid-svg-icons';
 import { ChevronDown, ChevronUp, LayoutGrid, List, MapPin, Plus } from 'lucide-react';
 import { useTrustCenterCopy } from '../../hooks/useTrustCenterCopy';
 import { useTrustCenterSectionEdit } from '../../contexts/TrustCenterSectionEditContext';
-import LogoDevMark from '../LogoDevMark';
+import { subprocessorLogos } from './subprocessorLocalLogos';
 import AddSubprocessorModal from './AddSubprocessorModal';
 import UpdateSubprocessorModal from './UpdateSubprocessorModal';
 import TrustCenterEditableRegion from './TrustCenterEditableRegion';
@@ -85,14 +85,19 @@ export default function SubprocessorsSection() {
             className={`${ROW_GRID} border-b border-primary-400 transition-colors hover:bg-[rgba(71,104,125,0.15)]`}
           >
             <div className="flex items-center gap-2 border-r border-primary-400 px-3 py-3">
-              <LogoDevMark
-                domain={sp.domain}
-                brandName={sp.name}
-                sizePx={24}
-                alt=""
-                className="rounded"
-                fallbackClassName="rounded bg-primary-300 text-primary-700"
-              />
+              {subprocessorLogos[sp.domain] ? (
+                <img
+                  src={subprocessorLogos[sp.domain]}
+                  alt=""
+                  width={24}
+                  height={24}
+                  className="h-6 w-6 shrink-0 rounded object-contain"
+                />
+              ) : (
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-primary-300 text-[9px] font-bold text-primary-700">
+                  {sp.name.charAt(0)}
+                </span>
+              )}
               <span className="text-sm text-primary-800">{sp.name}</span>
             </div>
             <div className="flex items-center gap-2 border-r border-primary-400 px-3 py-3">
